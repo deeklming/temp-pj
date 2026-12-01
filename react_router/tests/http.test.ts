@@ -5,7 +5,52 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../../elysia/src/app";
+import { createChat } from "../../elysia/src/chat";
 import { openDatabase } from "../../elysia/src/db";
+import type { ChatEvent } from "../../shared/chat";
+
+async function waitForGoAddress(stdout: ReadableStream<Uint8Array>): Promise<string> {
+	const reader = stdout.getReader();
+	const decoder = new TextDecoder();
+	let output = "";
+	const timeout = setTimeout(() => void reader.cancel().catch(() => {}), 5000);
+	try {
+		while (!output.includes("\n")) {
+			const { value, done } = await reader.read();
+			if (done) throw new Error("Go server did not report its listening address");
+			output += decoder.decode(value, { stream: true });
+		}
+		const { address } = JSON.parse(output.slice(0, output.indexOf("\n")));
+		assert.match(address, /^127\.0\.0\.1:\d+$/);
+		return address;
+	} finally {
+		clearTimeout(timeout);
+		reader.releaseLock();
+	}
+}
+
+// Bun's test client supports handshake headers in its WebSocket constructor.
+const TestWebSocket = WebSocket as unknown as new (
+	url: string,
+	options: { headers: Record<string, string> },
+) => WebSocket;
+
+function nextChatEvent(ws: WebSocket, match: (event: ChatEvent) => boolean): Promise<ChatEvent> {
+	return new Promise((resolve, reject) => {
+		const timeout = setTimeout(() => {
+			ws.removeEventListener("message", receive);
+			reject(new Error("Chat event timed out"));
+		}, 3000);
+		function receive(event: MessageEvent) {
+			const message = JSON.parse(String(event.data)) as ChatEvent;
+			if (!match(message)) return;
+			clearTimeout(timeout);
+			ws.removeEventListener("message", receive);
+			resolve(message);
+		}
+		ws.addEventListener("message", receive);
+	});
+}
 
 test("production HTTP routes support three-locale CRUD, sessions and origin protection", async () => {
 	const cleanups: Array<() => unknown> = [];
@@ -19,11 +64,35 @@ test("production HTTP routes support three-locale CRUD, sessions and origin prot
 		const base = `http://127.0.0.1:${port}`;
 		await reservation.stop(true);
 		const apiOrigin = "http://localhost:3000";
-		const database = openDatabase(join(directory, "board.sqlite"));
-		cleanups.push(() => database.sqlite.close(true));
-		const api = createApp(database, { origin: apiOrigin }).listen({ hostname: "127.0.0.1", port: 0 });
-		cleanups.push(() => api.stop());
-		const apiUrl = `http://127.0.0.1:${api.server?.port}`;
+		const databasePath = join(directory, "board.sqlite");
+		const valkeyUrl = process.env.TEST_VALKEY_URL ?? "";
+		let apiUrl: string;
+		if (process.env.GO_API_BINARY) {
+			const backend = Bun.spawn([process.env.GO_API_BINARY], {
+				cwd: fileURLToPath(new URL("../../golang/", import.meta.url)),
+				env: {
+					...process.env,
+					API_PORT: "0",
+					APP_ORIGIN: apiOrigin,
+					DATABASE_PATH: databasePath,
+					VALKEY_URL: valkeyUrl,
+				},
+				stdout: "pipe",
+				stderr: "inherit",
+			});
+			cleanups.push(async () => {
+				backend.kill();
+				await backend.exited;
+			});
+			apiUrl = `http://${await waitForGoAddress(backend.stdout)}`;
+			void backend.stdout.pipeTo(new WritableStream()).catch(() => {});
+		} else {
+			const database = openDatabase(databasePath);
+			cleanups.push(() => database.sqlite.close(true));
+			const api = createApp(database, { origin: apiOrigin }).listen({ hostname: "127.0.0.1", port: 0 });
+			cleanups.push(() => api.stop());
+			apiUrl = `http://127.0.0.1:${api.server?.port}`;
+		}
 		const server = Bun.spawn(
 			[
 				"node",
@@ -102,6 +171,53 @@ test("production HTTP routes support three-locale CRUD, sessions and origin prot
 		assert.equal(signup.headers.get("location"), "/poem");
 		assert.match(cookie, /^temppj_session=[a-f0-9]{64}$/);
 		assert.match(await (await get("/poem")).text(), /Smoke Author/);
+		if (process.env.GO_API_BINARY && valkeyUrl) {
+			const chat = createChat(valkeyUrl);
+			const database = openDatabase(join(directory, "elysia.sqlite"));
+			const peer = createApp(database, { origin: apiOrigin, chat }).listen({
+				hostname: "127.0.0.1",
+				port: 0,
+			});
+			cleanups.push(
+				() => database.sqlite.close(true),
+				() => chat.close(),
+				() => peer.stop(true),
+			);
+			const peerUrl = `http://127.0.0.1:${peer.server?.port}`;
+			const peerSignup = await fetch(`${peerUrl}/api/auth/signup`, {
+				method: "POST",
+				headers: { origin: apiOrigin, "content-type": "application/json" },
+				body: JSON.stringify({ email, password: "SmokePass123!", nickname: "Elysia Peer" }),
+			});
+			assert.equal(peerSignup.status, 201);
+			const peerCookie = peerSignup.headers.get("set-cookie")?.split(";")[0] ?? "";
+			const endpoint = `${apiUrl.replace("http:", "ws:")}/api/chat`;
+			assert.ok((await (await get("/chat")).text()).includes(endpoint));
+			const goSocket = new TestWebSocket(endpoint, { headers: { cookie, origin: "http://127.0.0.1:3000" } });
+			const peerSocket = new TestWebSocket(`${peerUrl.replace("http:", "ws:")}/api/chat`, {
+				headers: { cookie: peerCookie, origin: apiOrigin },
+			});
+			cleanups.push(
+				() => goSocket.close(),
+				() => peerSocket.close(),
+			);
+			await Promise.all(
+				[goSocket, peerSocket].map((socket) => nextChatEvent(socket, (e) => e.type === "ready")),
+			);
+			for (const [sender, receiver] of [
+				[goSocket, peerSocket],
+				[peerSocket, goSocket],
+			] as const) {
+				const content = crypto.randomUUID();
+				const received = nextChatEvent(
+					receiver,
+					(e) => e.type === "message" && e.message.content === content,
+				);
+				const sent = nextChatEvent(sender, (e) => e.type === "sent");
+				sender.send(JSON.stringify({ content }));
+				await Promise.all([received, sent]);
+			}
+		}
 		for (const [language, title] of Object.entries({
 			"en-US": "Public chat",
 			"ko-KR": "공용 채팅",
