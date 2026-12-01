@@ -45,7 +45,7 @@ def valid_message(value: object) -> bool:
 
 
 class ChatBroker:
-    def __init__(self, url: str | None, channel: str = "temppj:chat:public:v1"):
+    def __init__(self, url: str | None, channel: str = "temppj:chat:fastapi:v1"):
         self.url = url
         self.channel = channel
         self.publisher = None

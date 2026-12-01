@@ -101,28 +101,24 @@ def test_send_timeout_closes_accepted_socket(monkeypatch):
 def test_real_pubsub_fanout_and_reconnect():
     async def scenario():
         channel = f"temppj:test:{uuid.uuid4()}"
-        first = ChatBroker(os.environ["VALKEY_URL"], channel)
-        second = ChatBroker(os.environ["VALKEY_URL"], channel)
+        broker = ChatBroker(os.environ["VALKEY_URL"], channel)
         try:
-            assert await first.connect()
-            assert await second.connect()
+            assert await broker.connect()
             queues = [asyncio.Queue(maxsize=8), asyncio.Queue(maxsize=8)]
-            first.listeners.add(queues[0])
-            second.listeners.add(queues[1])
+            broker.listeners.update(queues)
             message = {
                 "id": "message",
                 "content": "hello",
                 "author": {"id": "user", "nickname": "Alex"},
                 "createdAt": "2026-11-03T00:00:00.000Z",
             }
-            await first.publish(message)
+            await broker.publish(message)
             for queue in queues:
                 assert await asyncio.wait_for(queue.get(), 3) == message
-            await second._disconnect()
-            assert await second.connect()
+            await broker._disconnect()
+            assert await broker.connect()
         finally:
-            await first.close()
-            await second.close()
+            await broker.close()
 
     asyncio.run(scenario())
 

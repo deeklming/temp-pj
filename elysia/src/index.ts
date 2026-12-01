@@ -13,7 +13,10 @@ else logger.warn("VALKEY_URL is not set; list caching is disabled");
 const port = Number(process.env.API_PORT ?? 3001);
 const chat = process.env.VALKEY_URL ? createChat(process.env.VALKEY_URL) : undefined;
 
-const app = createApp(database, { cache, chat }).listen({ hostname: "127.0.0.1", port });
+const app = createApp(database, { cache, chat }).listen({
+	hostname: process.env.API_HOST ?? "127.0.0.1",
+	port,
+});
 logger.info("Backend ready on port {port}", { port: app.server?.port });
 
 let stopping = false;

@@ -1,9 +1,9 @@
 import { RedisClient } from "bun";
-import type { ChatMessage } from "../../shared/chat";
-import { isChatMessage } from "../../shared/chat";
+import type { ChatMessage } from "./chat-contract";
+import { isChatMessage } from "./chat-contract";
 import { logger } from "./logger";
 
-export function createChat(url: string, channel = "temppj:chat:public:v1") {
+export function createChat(url: string, channel = "temppj:chat:elysia:v1") {
 	let publisher: RedisClient | undefined;
 	let subscriber: RedisClient | undefined;
 	let connecting: Promise<boolean> | undefined;

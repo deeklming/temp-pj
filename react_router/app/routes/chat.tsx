@@ -1,8 +1,8 @@
-import { type ChatMessage, chatContent, isChatMessage } from "@shared/chat";
-import { codePointLength } from "@shared/contracts";
 import { useEffect, useRef, useState } from "react";
 import { data, Link, redirect } from "react-router";
-import { getCurrentUser } from "~/lib/api.server";
+import { APP_ORIGIN, CHAT_SAME_ORIGIN, getCurrentUser } from "~/lib/api.server";
+import { type ChatMessage, chatContent, isChatMessage } from "~/lib/chat-contract";
+import { codePointLength } from "~/lib/contracts";
 import { useApp } from "~/lib/use-app";
 import { Button } from "~/shadcn/components/ui/button";
 import type { Route } from "./+types/chat";
@@ -11,9 +11,13 @@ export async function loader({ request }: Route.LoaderArgs) {
 	const { user, headers, unavailable } = await getCurrentUser(request);
 	if (unavailable) throw data({ code: "API_UNAVAILABLE" }, { status: 502, headers });
 	if (!user) throw redirect("/sign/in?returnTo=%2Fchat", { headers });
-	const endpoint = new URL(process.env.API_URL ?? "http://127.0.0.1:3001");
+	const endpoint = new URL(CHAT_SAME_ORIGIN ? APP_ORIGIN : (process.env.API_URL ?? "http://127.0.0.1:3001"));
 	const hostname = new URL(request.url).hostname;
-	if (["localhost", "127.0.0.1"].includes(endpoint.hostname) && ["localhost", "127.0.0.1"].includes(hostname))
+	if (
+		!CHAT_SAME_ORIGIN &&
+		["localhost", "127.0.0.1"].includes(endpoint.hostname) &&
+		["localhost", "127.0.0.1"].includes(hostname)
+	)
 		endpoint.hostname = hostname;
 	endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
 	endpoint.pathname = "/api/chat";

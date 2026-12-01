@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { safeReturnTo } from "./contracts";
-import { detectLanguage } from "./language";
+import { safeReturnTo } from "../app/lib/contracts";
+import { detectLanguage } from "../app/lib/language";
 
 test("explicit language wins, browser quality is respected and unsupported locales fall back", () => {
 	expect(detectLanguage("ja-JP", "ko-KR,en-US;q=0.5")).toBe("ja-JP");

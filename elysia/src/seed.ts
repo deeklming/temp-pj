@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { Language } from "../../shared/contracts";
+import type { Language } from "./contracts";
 import type { BoardDatabase } from "./db";
 import { posts, users } from "./schema";
 

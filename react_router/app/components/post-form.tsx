@@ -1,6 +1,6 @@
-import { type ApiError, codePointLength, LANGUAGES, type PostInput } from "@shared/contracts";
 import { useState } from "react";
 import { Form, Link, useNavigation } from "react-router";
+import { type ApiError, codePointLength, LANGUAGES, type PostInput } from "~/lib/contracts";
 import { LANGUAGE_NAMES } from "~/lib/i18n";
 import { useApp } from "~/lib/use-app";
 import { Button } from "~/shadcn/components/ui/button";

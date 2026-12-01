@@ -13,15 +13,13 @@ import (
 type Config struct {
 	Root, Origin, Database, ValkeyURL string
 	Port                              int
+	Host                              string
 }
 
 func LoadConfig() (Config, error) {
 	root, err := os.Getwd()
 	if err != nil {
 		return Config{}, err
-	}
-	if filepath.Base(root) != "golang" {
-		return Config{}, errors.New("run this command from the golang directory")
 	}
 	env, err := godotenv.Read(filepath.Join(root, "..", ".env"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -47,5 +45,8 @@ func LoadConfig() (Config, error) {
 	if database != ":memory:" && !filepath.IsAbs(database) {
 		database = filepath.Join(root, database)
 	}
-	return Config{root, get("APP_ORIGIN", "http://localhost:3000"), database, get("VALKEY_URL", ""), port}, nil
+	return Config{
+		Root: root, Origin: get("APP_ORIGIN", "http://localhost:3000"), Database: database,
+		ValkeyURL: get("VALKEY_URL", ""), Port: port, Host: get("API_HOST", "127.0.0.1"),
+	}, nil
 }

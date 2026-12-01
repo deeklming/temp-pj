@@ -1,5 +1,5 @@
-import type { Language, PublicUser } from "@shared/contracts";
 import { useRouteLoaderData } from "react-router";
+import type { Language, PublicUser } from "~/lib/contracts";
 import { translate } from "./i18n";
 
 export function useApp() {

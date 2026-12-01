@@ -8,7 +8,7 @@ export async function configureLogging() {
 	await configure({
 		sinks: {
 			file: getTimeRotatingFileSink({
-				directory: fileURLToPath(new URL("../../logs/backend/", import.meta.url)),
+				directory: fileURLToPath(new URL("../logs/", import.meta.url)),
 				interval: "daily",
 				bufferSize: 0,
 			}),

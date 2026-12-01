@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ApiError, Post, PostList } from "../../shared/contracts";
 import { createApp } from "./app";
+import type { ApiError, Post, PostList } from "./contracts";
 import { openDatabase } from "./db";
 import { seedDatabase } from "./seed";
 

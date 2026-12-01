@@ -1,6 +1,6 @@
-import type { PostSummary } from "@shared/contracts";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router";
+import type { PostSummary } from "~/lib/contracts";
 import { formatDate, LANGUAGE_NAMES } from "~/lib/i18n";
 import { useApp } from "~/lib/use-app";
 

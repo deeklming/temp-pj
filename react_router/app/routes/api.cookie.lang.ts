@@ -1,6 +1,6 @@
-import { isLanguage, safeReturnTo } from "@shared/contracts";
 import { data, redirect } from "react-router";
 import { APP_ORIGIN, assertOrigin } from "~/lib/api.server";
+import { isLanguage, safeReturnTo } from "~/lib/contracts";
 import type { Route } from "./+types/api.cookie.lang";
 export async function action({ request }: Route.ActionArgs) {
 	assertOrigin(request);

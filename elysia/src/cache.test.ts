@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RedisClient } from "bun";
-import type { Post, PostList } from "../../shared/contracts";
 import { createApp } from "./app";
 import { createPostCache } from "./cache";
+import type { Post, PostList } from "./contracts";
 import { openDatabase } from "./db";
 import { seedDatabase } from "./seed";
 
