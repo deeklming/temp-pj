@@ -1,6 +1,6 @@
 # temppj
 
-한·영·일 다국어 게시판과 회원 전용 실시간 채팅을 제공하는 풀스택 프로젝트입니다. React Router 화면은 Elysia와 FastAPI 중 하나를 백엔드로 사용합니다.
+한·영·일 다국어 게시판과 회원 전용 실시간 채팅을 제공하는 풀스택 프로젝트입니다. React Router 화면은 Elysia, FastAPI, Go 중 하나를 백엔드로 사용합니다.
 
 ## 주요 기능
 
@@ -90,6 +90,18 @@ uv run --locked python -m temppj_api --reload
 
 프런트엔드는 별도 터미널의 루트에서 `bun install` 후 `bun run --cwd react_router dev`로 실행합니다. 백엔드 주소를 변경했다면 프런트엔드 실행 환경의 `API_URL`도 맞춥니다.
 
+### Go 선택 실행
+
+Go 1.25 이상이 필요합니다. 기본 포트에서 실행 중인 다른 백엔드를 종료한 뒤 루트에서 다음 명령을 실행합니다.
+
+```sh
+cd golang
+go run ./cmd/setup
+go run ./cmd/server
+```
+
+프런트엔드는 별도 터미널의 루트에서 `bun run --cwd react_router dev`로 실행합니다. 기본 주소는 `http://127.0.0.1:3001`입니다. 포트를 바꾸면 프런트엔드의 `API_URL`도 맞춥니다. Go는 GORM과 SQLite를 사용하며, 루트 `.env`를 읽고 프로세스 환경변수를 우선합니다. 채팅을 쓰려면 `VALKEY_URL`에 실행 중인 Valkey 주소를 설정합니다.
+
 ### 데모 데이터
 
 각 백엔드의 setup은 데모 계정 2개와 게시글 206개를 준비합니다. 다시 실행해도 기존 데이터를 덮어쓰지 않으며, 삭제한 샘플 글은 다시 생성됩니다.
@@ -99,7 +111,7 @@ uv run --locked python -m temppj_api --reload
 | demo1@example.com | `DemoPass123!` | Alex |
 | demo2@example.com | `DemoPass123!` | Hana |
 
-기본 DB는 각각 `elysia/db/board.sqlite`, `fastapi/db/board.sqlite`입니다. 두 DB는 계정·글·세션을 별도로 관리하므로 백엔드를 전환하면 다시 로그인합니다.
+기본 DB는 각각 `elysia/db/board.sqlite`, `fastapi/db/board.sqlite`, `golang/db/board.sqlite`입니다. 각 DB는 계정·글·세션을 별도로 관리하므로 백엔드를 전환하면 해당 백엔드의 계정으로 다시 로그인합니다.
 
 ## 설정과 공통 API
 
@@ -144,6 +156,8 @@ uv run --locked ruff format --check .
 ```
 
 `VALKEY_URL`을 설정하면 실제 Valkey로 캐시 만료·무효화, 채팅 전달, 세션 폐기와 재연결을 검증합니다.
+
+Go는 `golang/`에서 `go test ./...`와 `go vet ./...`를 실행합니다. `TEST_VALKEY_URL`을 지정하면 Go의 Valkey 통합 테스트도 실행됩니다. 같은 React Router 빌드를 Go와 연결해 검증하려면 `go build -o <실행파일> ./cmd/server`로 빌드한 뒤, 루트에서 `GO_API_BINARY`에 실행 파일의 절대 경로를 지정하고 `bun run build`와 `bun test react_router/tests/http.test.ts`를 실행합니다. 이때 `TEST_VALKEY_URL`도 지정하면 Elysia와 Go의 양방향 채팅을 검사합니다.
 
 ## 화면
 
