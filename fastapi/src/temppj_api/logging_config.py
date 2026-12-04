@@ -33,7 +33,7 @@ class DailyFileHandler(logging.Handler):
 
 
 def configure_logging(directory: Path | None = None) -> None:
-    directory = directory or Path(__file__).resolve().parents[3] / "logs" / "fastapi"
+    directory = directory or Path(__file__).resolve().parents[2] / "logs"
     logger = logging.getLogger("temppj")
     for handler in logger.handlers:
         handler.close()

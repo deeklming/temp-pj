@@ -5,11 +5,11 @@
 	"type": "module",
 	"private": true,
 	"scripts": {
-		"setup": "bun src/setup.ts",
+		"setup": "bun --env-file=../.env src/setup.ts",
 		"test": "bun test src",
-		"dev": "cd .. && bun --watch elysia/src/index.ts",
+		"dev": "bun --env-file=../.env --watch src/index.ts",
 		"lint": "bunx biome check",
-		"start": "bun src/index.ts",
+		"start": "bun --env-file=../.env src/index.ts",
 		"typecheck": "tsc --noEmit",
 		"lint:w": "bunx biome check --write",
 		"db:generate": "drizzle-kit generate"

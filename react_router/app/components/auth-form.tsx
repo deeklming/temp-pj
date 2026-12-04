@@ -1,5 +1,5 @@
-import type { ApiError } from "@shared/contracts";
 import { Form, Link, useNavigation } from "react-router";
+import type { ApiError } from "~/lib/contracts";
 import { useApp } from "~/lib/use-app";
 import { Button } from "~/shadcn/components/ui/button";
 import { Input } from "~/shadcn/components/ui/input";

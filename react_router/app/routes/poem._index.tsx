@@ -1,10 +1,10 @@
-import { LANGUAGES, type Post, type PostList, text } from "@shared/contracts";
 import { PenLine, X } from "lucide-react";
 import { useRef } from "react";
 import type { ShouldRevalidateFunction } from "react-router";
 import { data, Form, Link, redirect, useLocation, useNavigate, useNavigation } from "react-router";
 import { FormError } from "~/components/form-error";
 import { apiError, apiRequest, assertOrigin, requireResponse, responseHeaders } from "~/lib/api.server";
+import { LANGUAGES, type Post, type PostList, text } from "~/lib/contracts";
 import { formatDate, LANGUAGE_NAMES } from "~/lib/i18n";
 import { useApp } from "~/lib/use-app";
 import PoemDrawerCard from "~/library/ui/card/poem_drawer";

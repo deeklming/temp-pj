@@ -1,5 +1,5 @@
-import { safeReturnTo, text, validateAuth } from "@shared/contracts";
 import { data, redirect } from "react-router";
+import { safeReturnTo, text, validateAuth } from "~/lib/contracts";
 import { apiError, apiRequest, assertOrigin, getCurrentUser, responseHeaders } from "./api.server";
 
 export async function authLoader(request: Request) {

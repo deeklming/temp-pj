@@ -1,5 +1,3 @@
-import { LANGUAGES } from "@shared/contracts";
-import { detectLanguage } from "@shared/language";
 import { Globe2, PenLine } from "lucide-react";
 import {
 	data,
@@ -15,6 +13,8 @@ import {
 	useLocation,
 	useNavigation,
 } from "react-router";
+import { LANGUAGES } from "~/lib/contracts";
+import { detectLanguage } from "~/lib/language";
 import type { Route } from "./+types/root";
 import { getCurrentUser } from "./lib/api.server";
 import { LANGUAGE_NAMES, translate } from "./lib/i18n";

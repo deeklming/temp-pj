@@ -1,13 +1,16 @@
-import type { ApiError, PublicUser } from "@shared/contracts";
-import { sessionCookie } from "@shared/contracts";
 import { data } from "react-router";
+import type { ApiError, PublicUser } from "~/lib/contracts";
+import { sessionCookie } from "~/lib/contracts";
 import { logger } from "./logger.server";
 
 export const APP_ORIGIN = process.env.APP_ORIGIN ?? "http://localhost:3000";
+export const CHAT_SAME_ORIGIN = process.env.CHAT_SAME_ORIGIN === "1";
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:3001";
 export function assertOrigin(request: Request) {
 	if (request.method !== "POST") throw data({ code: "METHOD_NOT_ALLOWED" }, { status: 405 });
-	if (request.headers.get("origin") !== new URL(request.url).origin)
+	const requestUrl = new URL(request.url);
+	const expectedOrigin = CHAT_SAME_ORIGIN ? new URL(APP_ORIGIN) : requestUrl;
+	if (requestUrl.host !== expectedOrigin.host || request.headers.get("origin") !== expectedOrigin.origin)
 		throw data({ code: "ORIGIN_FORBIDDEN" }, { status: 403 });
 }
 

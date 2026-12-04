@@ -4,12 +4,9 @@ from pathlib import Path
 from temppj_api.contracts import validate_auth, validate_post
 
 
-def test_shared_validation_cases():
-    cases = json.loads(
-        (Path(__file__).resolve().parents[2] / "shared/validation-cases.json").read_text(
-            encoding="utf-8"
-        )
-    )
+def test_validation_cases():
+    fixture = Path(__file__).resolve().parent / "fixtures/validation-cases.json"
+    cases = json.loads(fixture.read_text(encoding="utf-8"))
     for case in cases:
         actual = (
             validate_post(case["input"])

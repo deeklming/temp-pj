@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const chatChannel = "temppj:chat:public:v1"
+const chatChannel = "temppj:chat:go:v1"
 
 type chatMessage struct {
 	ID        string     `json:"id"`

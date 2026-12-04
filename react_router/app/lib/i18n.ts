@@ -1,8 +1,8 @@
-import type { Language } from "@shared/contracts";
 import { parse } from "smol-toml";
 import english from "~/asset/language/en-US.toml?raw";
 import japanese from "~/asset/language/ja-JP.toml?raw";
 import korean from "~/asset/language/ko-KR.toml?raw";
+import type { Language } from "~/lib/contracts";
 
 const dictionaries = {
 	"en-US": parse(english),

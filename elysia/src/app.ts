@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Elysia } from "elysia";
-import { chatContent } from "../../shared/chat";
-import type { ApiError, Language, Post, PublicUser } from "../../shared/contracts";
+import type { PostCache } from "./cache";
+import type { Chat } from "./chat";
+import { chatContent } from "./chat-contract";
+import type { ApiError, Language, Post, PublicUser } from "./contracts";
 import {
 	isLanguage,
 	record,
@@ -12,9 +14,7 @@ import {
 	text,
 	validateAuth,
 	validatePost,
-} from "../../shared/contracts";
-import type { PostCache } from "./cache";
-import type { Chat } from "./chat";
+} from "./contracts";
 import type { BoardDatabase } from "./db";
 import { logger } from "./logger";
 import { posts, sessions, users } from "./schema";

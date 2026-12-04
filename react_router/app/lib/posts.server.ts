@@ -1,5 +1,5 @@
-import { type Post, text, validatePost } from "@shared/contracts";
 import { data, redirect } from "react-router";
+import { type Post, text, validatePost } from "~/lib/contracts";
 import { apiError, apiRequest, assertOrigin, requireResponse, responseHeaders } from "./api.server";
 
 export async function savePost(request: Request, id?: string) {

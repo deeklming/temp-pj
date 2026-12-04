@@ -13,6 +13,7 @@ class Settings:
     origin: str = "http://localhost:3000"
     port: int = 3001
     valkey_url: str | None = None
+    host: str = "127.0.0.1"
 
     @classmethod
     def from_env(cls):
@@ -22,4 +23,5 @@ class Settings:
             os.getenv("APP_ORIGIN", "http://localhost:3000"),
             int(os.getenv("API_PORT", "3001")),
             os.getenv("VALKEY_URL") or None,
+            os.getenv("API_HOST", "127.0.0.1"),
         )

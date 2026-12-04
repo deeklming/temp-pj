@@ -1,7 +1,7 @@
-import { isLanguage, type Post } from "@shared/contracts";
 import { data, Link, redirect, type ShouldRevalidateFunction } from "react-router";
 import { PostForm } from "~/components/post-form";
 import { apiRequest, getCurrentUser, requireResponse } from "~/lib/api.server";
+import { isLanguage, type Post } from "~/lib/contracts";
 import { savePost } from "~/lib/posts.server";
 import { useApp } from "~/lib/use-app";
 import type { Route } from "./+types/poem.$id.edit";

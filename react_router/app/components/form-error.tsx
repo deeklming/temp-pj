@@ -1,4 +1,4 @@
-import type { ApiError } from "@shared/contracts";
+import type { ApiError } from "~/lib/contracts";
 import { useApp } from "~/lib/use-app";
 export function FormError({ error, field }: { error?: ApiError; field?: string }) {
 	const { t } = useApp();

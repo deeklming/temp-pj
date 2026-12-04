@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-func TestSharedValidation(t *testing.T) {
-	data, err := os.ReadFile("../../../shared/validation-cases.json")
+func TestValidation(t *testing.T) {
+	data, err := os.ReadFile("testdata/validation-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 export const LANGUAGES = ["ko-KR", "en-US", "ja-JP"] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const SESSION_COOKIE = "temppj_session";
-export const SESSION_SECONDS = 604800;
 export interface PublicUser {
 	id: string;
 	nickname: string;

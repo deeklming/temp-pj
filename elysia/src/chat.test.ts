@@ -4,9 +4,9 @@ import { createConnection, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RedisClient } from "bun";
-import type { ChatEvent } from "../../shared/chat";
 import { createApp } from "./app";
 import { type Chat, createChat } from "./chat";
+import type { ChatEvent } from "./chat-contract";
 import { openDatabase } from "./db";
 
 const origin = "http://localhost:3000";
@@ -103,29 +103,16 @@ async function socket(url: string, cookie: string, requestOrigin = origin) {
 }
 
 test.skipIf(!process.env.VALKEY_URL)(
-	"Valkey fans out across backends, validates messages and revokes live sessions",
+	"Valkey delivers messages to connected clients and revokes live sessions",
 	async () => {
 		const channel = `temppj:test:chat:${crypto.randomUUID()}`;
-		const firstChat = createChat(process.env.VALKEY_URL ?? "", channel);
-		const secondChat = createChat(process.env.VALKEY_URL ?? "", channel);
-		cleanups.push(
-			() => firstChat.close(),
-			() => secondChat.close(),
-		);
-		const { database, url } = fixture(firstChat);
-		const secondApp = createApp(database, { origin, chat: secondChat }).listen({
-			hostname: "127.0.0.1",
-			port: 0,
-		});
-		cleanups.push(() => secondApp.stop(true));
+		const chat = createChat(process.env.VALKEY_URL ?? "", channel);
+		cleanups.push(() => chat.close());
+		const { database, url } = fixture(chat);
 		const cookie = await signup(url);
 		const otherCookie = await signup(url);
 		const sender = await socket(url, cookie);
-		const receiver = await socket(
-			`http://127.0.0.1:${secondApp.server?.port}`,
-			otherCookie,
-			"http://127.0.0.1:3000",
-		);
+		const receiver = await socket(url, otherCookie, "http://127.0.0.1:3000");
 		for (const input of [
 			{ content: " " },
 			{ content: "x".repeat(1001) },

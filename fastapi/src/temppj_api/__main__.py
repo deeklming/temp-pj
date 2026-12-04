@@ -14,7 +14,7 @@ def main():
     uvicorn.run(
         "temppj_api.app:create_app",
         factory=True,
-        host="127.0.0.1",
+        host=settings.host,
         port=settings.port,
         reload="--reload" in sys.argv,
         ws="websockets",
