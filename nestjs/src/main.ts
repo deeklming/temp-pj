@@ -1,12 +1,18 @@
 import { NestFactory } from "@nestjs/core";
-import { NodeAdapter } from "@nestjs/platform-node";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.js";
+import { configureApp } from "./http/configure-app.js";
+import { loadEnvironment } from "./infra/config.js";
+import { configureLogging, logger } from "./infra/logger.js";
 
 async function bootstrap() {
-	// express를 사용하려면 main.ts, app.e2e-spec.ts에서 express 어댑터 주석 부분으로 변경만 하면 됨
-	// const app = await NestFactory.create(AppModule); //express 어댑터
-	const app = await NestFactory.create(AppModule, new NodeAdapter()); //node 어댑터, v12.3 부터 우선
-	await app.listen(process.env.PORT ?? 3000);
-	console.log(`NestJS Start... http://localhost:3000`);
+	loadEnvironment();
+	await configureLogging();
+	const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+	configureApp(app);
+	app.enableShutdownHooks();
+	await app.listen(Number(process.env.API_PORT ?? 3001), process.env.API_HOST ?? "127.0.0.1");
+	logger.info("Backend ready at {url}", { url: await app.getUrl() });
 }
+
 await bootstrap();
