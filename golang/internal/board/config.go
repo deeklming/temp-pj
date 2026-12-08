@@ -14,6 +14,7 @@ type Config struct {
 	Root, Origin, Database, ValkeyURL string
 	Port                              int
 	Host                              string
+	APIDocs                           bool
 }
 
 func LoadConfig() (Config, error) {
@@ -48,5 +49,6 @@ func LoadConfig() (Config, error) {
 	return Config{
 		Root: root, Origin: get("APP_ORIGIN", "http://localhost:3000"), Database: database,
 		ValkeyURL: get("VALKEY_URL", ""), Port: port, Host: get("API_HOST", "127.0.0.1"),
+		APIDocs: get("API_DOCS", "0") == "1",
 	}, nil
 }

@@ -149,7 +149,7 @@ func TestValkeyUnavailable(t *testing.T) {
 	}
 	v.Close()
 	db := testDB(t, ":memory:")
-	h, err := NewHandler(context.Background(), db, v, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, err := NewHandler(context.Background(), db, v, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestValkeyConnectionLossAndRecovery(t *testing.T) {
 	}
 	client := redis.NewClient(&opts)
 	defer client.Close()
-	h, err := NewHandler(t.Context(), testDB(t, ":memory:"), client, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, err := NewHandler(t.Context(), testDB(t, ":memory:"), client, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}

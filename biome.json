@@ -5,5 +5,11 @@
 	"formatter": { "indentStyle": "tab", "lineWidth": 110 },
 	"assist": { "actions": { "source": { "organizeImports": "on" } } },
 	"linter": { "enabled": true, "rules": { "preset": "recommended" } },
+	"overrides": [
+		{
+			"includes": ["nestjs/src/**"],
+			"javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } }
+		}
+	],
 	"css": { "parser": { "tailwindDirectives": true } }
 }

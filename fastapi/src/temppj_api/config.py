@@ -14,6 +14,7 @@ class Settings:
     port: int = 3001
     valkey_url: str | None = None
     host: str = "127.0.0.1"
+    api_docs: bool = False
 
     @classmethod
     def from_env(cls):
@@ -24,4 +25,5 @@ class Settings:
             int(os.getenv("API_PORT", "3001")),
             os.getenv("VALKEY_URL") or None,
             os.getenv("API_HOST", "127.0.0.1"),
+            os.getenv("API_DOCS") == "1",
         )

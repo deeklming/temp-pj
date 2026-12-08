@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { reset } from "@logtape/logtape";
 import { createApp } from "./app";
 import type { ApiError, Post, PostList } from "./contracts";
 import { openDatabase } from "./db";
+import { configureServerLogging, logger } from "./logger";
 import { seedDatabase } from "./seed";
 
 const origin = "http://localhost:3000";
@@ -31,6 +33,123 @@ function request(path: string, method = "GET", body?: unknown, cookie = "", requ
 		}),
 	);
 }
+
+test("serves Swagger UI and the ten HTTP operations only when enabled", async () => {
+	const prior = process.env.API_DOCS;
+	try {
+		for (const setting of [undefined, "0", "true", "1"]) {
+			if (setting === undefined) delete process.env.API_DOCS;
+			else process.env.API_DOCS = setting;
+			const server = createApp(database, { origin });
+			const ui = await server.handle(new Request("http://localhost:3001/docs"));
+			const spec = await server.handle(new Request("http://localhost:3001/openapi.json"));
+			if (setting !== "1") {
+				expect([ui.status, spec.status]).toEqual([404, 404]);
+				continue;
+			}
+			expect([ui.status, spec.status]).toEqual([200, 200]);
+			const html = await ui.text();
+			expect(html).toContain("SwaggerUIBundle");
+			expect(html).toContain('"url":"/openapi.json"');
+			const document = JSON.parse(await spec.text());
+			expect(document.openapi).toMatch(/^3\./);
+			expect(
+				Object.fromEntries(
+					Object.entries(document.paths).map(([path, methods]) => [
+						path,
+						Object.keys(methods as object).sort(),
+					]),
+				),
+			).toEqual({
+				"/api/health": ["get"],
+				"/api/auth/signup": ["post"],
+				"/api/auth/signin": ["post"],
+				"/api/auth/signout": ["post"],
+				"/api/auth/me": ["get"],
+				"/api/posts": ["get", "post"],
+				"/api/posts/{id}": ["delete", "get", "patch"],
+			});
+			expect(document.components.securitySchemes.sessionCookie).toEqual({
+				type: "apiKey",
+				in: "cookie",
+				name: "temppj_session",
+			});
+			expect(document.paths["/api/auth/me"].get.security).toEqual([{ sessionCookie: [] }]);
+			expect(document.paths["/api/auth/signin"].post.requestBody.content["application/json"]).toBeDefined();
+			expect(document.paths["/api/posts/{id}"].delete.responses["204"].content).toBeUndefined();
+		}
+	} finally {
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		if (prior === undefined) delete process.env.API_DOCS;
+		else process.env.API_DOCS = prior;
+	}
+});
+
+test("writes one structured request record when a handler fails", async () => {
+	const lines: string[] = [];
+	try {
+		await configureServerLogging(join(directory, "logs"), (line) => lines.push(line));
+		database.sqlite.close(true);
+		const response = await request("/posts?secret=query-marker", "GET", undefined, "cookie-marker");
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(response.status).toBe(500);
+		expect(lines.join("")).not.toMatch(/query-marker|cookie-marker/);
+		const requests = lines
+			.map((line) => JSON.parse(line))
+			.filter((record) => record.event === "http.request");
+		expect(requests).toEqual([
+			expect.objectContaining({
+				service: "elysia",
+				method: "GET",
+				path: "/api/posts",
+				status: 500,
+				duration_ms: expect.any(Number),
+			}),
+		]);
+	} finally {
+		await reset();
+	}
+});
+
+test("mirrors JSON lines only when enabled and keeps logging if the file is unavailable", async () => {
+	const prior = process.env.LOG_TO_FILE;
+	const lines: string[] = [];
+	const logDirectory = join(directory, "logs");
+	const capture = (line: string) => lines.push(line);
+	try {
+		delete process.env.LOG_TO_FILE;
+		await configureServerLogging(logDirectory, capture);
+		logger.info("line one\nline two");
+		const first = lines.join("");
+		expect(first.trimEnd().split("\n")).toHaveLength(1);
+		expect(JSON.parse(first).msg).toBe("line one\nline two");
+		expect(existsSync(logDirectory)).toBe(false);
+		await reset();
+
+		process.env.LOG_TO_FILE = "1";
+		await configureServerLogging(logDirectory, capture);
+		logger.info("File enabled");
+		const [file] = readdirSync(logDirectory);
+		if (!file) throw new Error("Expected a daily log file");
+		expect(lines.at(-1)).toBe(readFileSync(join(logDirectory, file), "utf8"));
+		await reset();
+
+		const blocked = join(directory, "blocked");
+		writeFileSync(blocked, "");
+		await configureServerLogging(blocked, capture);
+		logger.info("Before failure");
+		logger.info("After failure");
+		expect(lines.slice(-3).map((line) => JSON.parse(line).msg)).toEqual([
+			"Before failure",
+			"Daily log file write failed",
+			"After failure",
+		]);
+	} finally {
+		if (prior === undefined) delete process.env.LOG_TO_FILE;
+		else process.env.LOG_TO_FILE = prior;
+		await reset();
+	}
+});
 
 async function signup(email = "member@example.com") {
 	const response = await request("/auth/signup", "POST", {
