@@ -1,3 +1,4 @@
+import { reset } from "@logtape/logtape";
 import { getDrizzleToken } from "@nestjs/drizzle";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
@@ -5,6 +6,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module.js";
 import type { BoardDb } from "../src/database/database.js";
 import { configureApp } from "../src/http/configure-app.js";
+import { configureLogging } from "../src/infra/logger.js";
 
 const origin = "http://localhost:3000";
 
@@ -24,6 +26,36 @@ describe("board HTTP contract", () => {
 	afterEach(async () => {
 		await app?.close();
 		vi.unstubAllEnvs();
+	});
+
+	it("logs each finished HTTP response without query, header, or body data", async () => {
+		vi.stubEnv("LOG_TO_FILE", "0");
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			await configureLogging();
+			await request(app.getHttpServer())
+				.post("/api/auth/signin?token=private-query")
+				.set("Authorization", "private-header")
+				.set("Origin", origin)
+				.send({ email: "invalid", password: "private-body" })
+				.expect(422);
+
+			const lines = stdout.mock.calls.map(([line]) => String(line));
+			const requests = lines.map((line) => JSON.parse(line)).filter((log) => log.event === "http.request");
+			expect(requests).toHaveLength(1);
+			expect(requests[0]).toMatchObject({
+				service: "nestjs",
+				method: "POST",
+				path: "/api/auth/signin",
+				status: 422,
+				duration_ms: expect.any(Number),
+			});
+			expect(Number.isInteger(requests[0].duration_ms)).toBe(true);
+			expect(lines.join("")).not.toContain("private-");
+		} finally {
+			await reset();
+			stdout.mockRestore();
+		}
 	});
 
 	it("reports health and runtime field errors", async () => {

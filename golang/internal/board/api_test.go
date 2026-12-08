@@ -1,6 +1,7 @@
 package board
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,45 @@ import (
 )
 
 const testOrigin = "http://localhost:3000"
+
+func TestRequestLogging(t *testing.T) {
+	db := testDB(t, ":memory:")
+	var logs bytes.Buffer
+	h, err := NewHandler(t.Context(), db, nil, testOrigin, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(path, wantPath string, wantStatus int) {
+		t.Helper()
+		logs.Reset()
+		call(t, h, "GET", path+"?token=query-secret", "", "", "session=cookie-secret", wantStatus)
+		line := strings.TrimSpace(logs.String())
+		if strings.ContainsAny(line, "\r\n") || strings.Contains(line, "secret") {
+			t.Fatalf("expected one safe request log, got %q", line)
+		}
+		var entry struct {
+			Event      string `json:"event"`
+			Method     string `json:"method"`
+			Path       string `json:"path"`
+			Status     int    `json:"status"`
+			DurationMS *int   `json:"duration_ms"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatal(err)
+		}
+		if entry.Event != "http.request" || entry.Method != "GET" || entry.Path != wantPath ||
+			entry.Status != wantStatus || entry.DurationMS == nil || *entry.DurationMS < 0 {
+			t.Fatalf("unexpected request log %s", line)
+		}
+	}
+	check("/api/health", "/api/health", 200)
+	check("/missing", "/missing", 404)
+	check("/api/./health", "/api/./health", http.StatusTemporaryRedirect)
+	if err := CloseDB(db); err != nil {
+		t.Fatal(err)
+	}
+	check("/api/health", "/api/health", 500)
+}
 
 func testDB(t *testing.T, path string) *gorm.DB {
 	t.Helper()

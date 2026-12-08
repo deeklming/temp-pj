@@ -14,12 +14,14 @@ export function configureApp(app: NestExpressApplication) {
 	app.disable("x-powered-by");
 	app.use((request: Request, response: Response, next: NextFunction) => {
 		const started = performance.now();
-		response.on("finish", () =>
-			logger.info("{method} {path} {status} ({duration}ms)", {
+		const path = request.path;
+		response.once("finish", () =>
+			logger.info("HTTP request completed", {
+				event: "http.request",
 				method: request.method,
-				path: request.path,
+				path,
 				status: response.statusCode,
-				duration: Math.round(performance.now() - started),
+				duration_ms: Math.round(performance.now() - started),
 			}),
 		);
 		if (request.method === "OPTIONS") {

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, count, desc, eq } from "drizzle-orm";
-import { Elysia } from "elysia";
+import { Elysia, StatusMap } from "elysia";
 import type { PostCache } from "./cache";
 import type { Chat } from "./chat";
 import { chatContent } from "./chat-contract";
@@ -107,6 +107,19 @@ export function createApp(
 		};
 	}
 	const chatOrigins = new Set([origin]);
+	function logRequest(request: Request, status: number) {
+		const start = startedAt.get(request);
+		if (start === undefined) return;
+		// Some Elysia error paths also invoke the after-response hook.
+		startedAt.delete(request);
+		logger.info("HTTP request", {
+			event: "http.request",
+			method: request.method,
+			path: new URL(request.url).pathname,
+			status,
+			duration_ms: Math.round(performance.now() - start),
+		});
+	}
 	const localOrigin = new URL(origin);
 	if (["localhost", "127.0.0.1"].includes(localOrigin.hostname)) {
 		localOrigin.hostname = localOrigin.hostname === "localhost" ? "127.0.0.1" : "localhost";
@@ -119,29 +132,29 @@ export function createApp(
 			startedAt.set(request, performance.now());
 		})
 		.onAfterResponse(({ request, response, set }) => {
-			logger.info("{method} {path} {status} ({duration}ms)", {
-				method: request.method,
-				path: new URL(request.url).pathname,
-				status: response instanceof Response ? response.status : (set.status ?? 200),
-				duration: Math.round(performance.now() - (startedAt.get(request) ?? performance.now())),
-			});
+			const status = response instanceof Response ? response.status : (set.status ?? 200);
+			logRequest(request, typeof status === "number" ? status : (StatusMap[status] ?? 200));
 		})
-		.onError(({ error, code, set }) => {
+		.onError(({ error, code, set, request }) => {
 			if (error instanceof ApiFault) {
 				set.status = error.status;
+				logRequest(request, error.status);
 				if (error.status === 401) set.headers["set-cookie"] = serialize("", 0);
 				return error.payload;
 			}
 			if (code === "NOT_FOUND") {
 				set.status = 404;
+				logRequest(request, 404);
 				return { code: "NOT_FOUND" };
 			}
 			if (code === "PARSE" || code === "VALIDATION") {
 				set.status = 422;
+				logRequest(request, 422);
 				return { code: "VALIDATION" };
 			}
-			logger.error("API request failed: {code}", { code });
+			logger.error("API request failed", { code });
 			set.status = 500;
+			logRequest(request, 500);
 			return { code: "INTERNAL_ERROR" };
 		})
 		.onBeforeHandle(({ request, set }) => {

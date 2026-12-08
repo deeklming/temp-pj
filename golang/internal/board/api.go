@@ -1,12 +1,14 @@
 package board
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -76,26 +78,49 @@ func NewHandler(shutdown context.Context, db *gorm.DB, valkey *redis.Client, ori
 	mux.HandleFunc("DELETE /api/posts/{id}", s.wrap(s.deletePost))
 	mux.HandleFunc("GET /api/chat", s.wrap(s.chat))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		if strings.HasSuffix(r.URL.Path, "/") && !strings.HasSuffix(r.URL.Path, "//") {
 			r.URL.Path = strings.TrimSuffix(r.URL.Path, "/")
 			r.URL.RawPath = strings.TrimSuffix(r.URL.RawPath, "/")
 		}
 		_, pattern := mux.Handler(r)
+		result := &requestResponse{ResponseWriter: w, status: http.StatusOK}
 		if pattern == "" || r.Method == http.MethodHead {
-			s.respond(w, r, time.Now(), failure(404, "NOT_FOUND"))
-			return
+			s.respond(result, failure(404, "NOT_FOUND"))
+		} else {
+			mux.ServeHTTP(result, r)
 		}
-		mux.ServeHTTP(w, r)
+		if !result.hijacked {
+			s.logRequest(r, start, result.status)
+		}
 	}), nil
+}
+
+type requestResponse struct {
+	http.ResponseWriter
+	status   int
+	hijacked bool
+}
+
+func (w *requestResponse) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *requestResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *requestResponse) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	w.hijacked = err == nil
+	return conn, rw, err
 }
 
 func (s *server) wrap(fn endpoint, parseJSON ...bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
 		if len(parseJSON) > 0 && parseJSON[0] {
 			fields, ok := readBody(r)
 			if !ok {
-				s.respond(w, r, start, validation(nil))
+				s.respond(w, validation(nil))
 				return
 			}
 			r = r.WithContext(context.WithValue(r.Context(), bodyKey{}, fields))
@@ -109,17 +134,16 @@ func (s *server) wrap(fn endpoint, parseJSON ...bool) http.HandlerFunc {
 			var err error
 			result, err = fn(w, r)
 			if err != nil {
-				s.log.Error("API request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 				result = failure(500, "INTERNAL_ERROR")
 			}
 		}
 		if result.status != 101 {
-			s.respond(w, r, start, result)
+			s.respond(w, result)
 		}
 	}
 }
 
-func (s *server) respond(w http.ResponseWriter, r *http.Request, start time.Time, result response) {
+func (s *server) respond(w http.ResponseWriter, result response) {
 	if result.status == 401 {
 		s.setCookie(w, "", 0)
 	}
@@ -130,11 +154,14 @@ func (s *server) respond(w http.ResponseWriter, r *http.Request, start time.Time
 	if result.body != nil {
 		_ = json.NewEncoder(w).Encode(result.body)
 	}
-	s.logRequest(r, start, result.status)
 }
 
 func (s *server) logRequest(r *http.Request, start time.Time, status int) {
-	s.log.Info("HTTP request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", time.Since(start).Milliseconds())
+	level := slog.LevelInfo
+	if status >= 500 {
+		level = slog.LevelError
+	}
+	s.log.Log(r.Context(), level, "HTTP request", "event", "http.request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", time.Since(start).Milliseconds())
 }
 
 type bodyKey struct{}

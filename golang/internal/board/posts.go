@@ -90,7 +90,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) (response, error) 
 			key = cacheKey
 			w.Header().Set("X-Cache", "MISS")
 		default:
-			s.log.Warn("Valkey read failed; reading list from SQLite")
+			s.log.Warn("Valkey read failed; reading list from SQLite", "event", "app.log")
 		}
 	}
 	err := db.Transaction(func(tx *gorm.DB) error {
@@ -125,7 +125,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) (response, error) 
 			return response{}, err
 		}
 		if err := s.valkey.Set(r.Context(), key, raw, 120*time.Second).Err(); err != nil {
-			s.log.Warn("Valkey write failed; list served from SQLite")
+			s.log.Warn("Valkey write failed; list served from SQLite", "event", "app.log")
 		}
 	}
 	return response{200, result}, nil

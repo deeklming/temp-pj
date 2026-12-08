@@ -29,7 +29,6 @@ from .chat import ChatBroker, register_chat
 from .config import Settings
 from .contracts import LANGUAGES, record, text, trim, validate_auth, validate_post
 from .db import Database
-from .logging_config import configure_logging
 from .models import LoginSession, Post, User
 
 logger = logging.getLogger("temppj.api")
@@ -57,9 +56,7 @@ def create_app(settings=None):
 
     @asynccontextmanager
     async def lifespan(app):
-        configure_logging()
         app.state.database = Database(settings.database_path)
-        logger.info("Backend ready on port %s", settings.port)
         try:
             yield
         finally:
@@ -67,7 +64,6 @@ def create_app(settings=None):
             if cache:
                 cache.close()
             app.state.database.close()
-            logger.info("Backend stopped")
 
     app = FastAPI(lifespan=lifespan, redirect_slashes=False)
     app.state.settings = settings
@@ -96,27 +92,34 @@ def create_app(settings=None):
 
     @app.exception_handler(Exception)
     async def internal_error(request, exc):
-        logger.error("API request failed (%s)", type(exc).__name__)
+        logger.error("API request failed", extra={"error_type": type(exc).__name__})
         return failure(500, {"code": "INTERNAL_ERROR"})
 
     @app.middleware("http")
     async def headers_and_origin(request, call_next):
         started = time.monotonic()
-        if (
-            request.method not in ("GET", "HEAD", "OPTIONS")
-            and request.headers.get("origin") != settings.origin
-        ):
-            response = failure(403, {"code": "ORIGIN_FORBIDDEN"})
-        else:
-            response = await call_next(request)
+        status = 500
+        try:
+            if (
+                request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.headers.get("origin") != settings.origin
+            ):
+                response = failure(403, {"code": "ORIGIN_FORBIDDEN"})
+            else:
+                response = await call_next(request)
+            status = response.status_code
+        finally:
+            logger.info(
+                "HTTP request",
+                extra={
+                    "event": "http.request",
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": status,
+                    "duration_ms": int((time.monotonic() - started) * 1000),
+                },
+            )
         response.headers["cache-control"] = "no-store"
-        logger.info(
-            "%s %s %s (%dms)",
-            request.method,
-            request.url.path,
-            response.status_code,
-            (time.monotonic() - started) * 1000,
-        )
         return response
 
     def session():

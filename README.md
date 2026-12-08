@@ -177,6 +177,12 @@ pnpm run start:dev
 
 채팅을 사용하려면 `VALKEY_URL`에 실행 중인 Valkey 주소를 설정합니다. 채팅 메시지는 같은 백엔드에 접속한 사용자에게 전달됩니다. Valkey가 없거나 연결이 끊기면 게시판 목록은 SQLite에서 조회할 수 있습니다. 화면에는 최근 100개 채팅 메시지까지 표시합니다.
 
+## 백엔드 서버 로그
+
+Elysia, FastAPI, Go, NestJS는 로그를 UTF-8 JSON 한 줄씩 표준 출력(`stdout`)으로 내보냅니다. 컨테이너에서는 런타임 로그를 읽고 각 애플리케이션 로그 줄을 JSON으로 파싱하면 수집기를 바꿔도 같은 필드를 사용할 수 있습니다.
+
+공통 필드는 `time`(UTC RFC 3339), `level`, `service`, `event`, `msg`입니다. `event`가 `http.request`인 로그에는 `method`, `path`, 정수 `status`, 정수 `duration_ms`가 포함됩니다. `path`에는 쿼리 문자열이 포함되지 않습니다. 일별 파일 복사본이 필요하면 서버 환경 변수에 `LOG_TO_FILE=1`을 설정합니다.
+
 ## 테스트
 
 각 디렉터리에서 의존성을 설치한 뒤 테스트를 실행합니다.
