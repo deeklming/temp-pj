@@ -17,6 +17,7 @@ import {
 } from "./contracts";
 import type { BoardDatabase } from "./db";
 import { logger } from "./logger";
+import { apiDocs, apiOperations } from "./openapi";
 import { posts, sessions, users } from "./schema";
 
 class ApiFault extends Error {
@@ -125,7 +126,7 @@ export function createApp(
 		localOrigin.hostname = localOrigin.hostname === "localhost" ? "127.0.0.1" : "localhost";
 		chatOrigins.add(localOrigin.origin);
 	}
-	return new Elysia({
+	const app = new Elysia({
 		websocket: { maxPayloadLength: 16384, backpressureLimit: 65536, closeOnBackpressureLimit: true },
 	})
 		.onRequest(({ request }) => {
@@ -161,57 +162,75 @@ export function createApp(
 			set.headers["cache-control"] = "no-store";
 			if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.get("origin") !== origin)
 				fail(403, "ORIGIN_FORBIDDEN");
-		})
-		.get("/api/health", () => {
-			sqlite.query("SELECT 1").get();
-			return { status: "ok" };
-		})
-		.post("/api/auth/signup", async ({ body, set }) => {
-			check(validateAuth(body, true));
-			const fields = record(body);
-			const email = text(fields.email).trim().toLowerCase();
-			if (db.select({ id: users.id }).from(users).where(eq(users.email, email)).get())
-				fail(409, "EMAIL_EXISTS", { email: "EMAIL_EXISTS" });
-			const passwordHash = await Bun.password.hash(text(fields.password), { algorithm: "argon2id" });
-			const user = { id: crypto.randomUUID(), nickname: text(fields.nickname).trim() };
-			try {
-				db.transaction((tx) => {
-					tx.insert(users)
-						.values({ ...user, email, passwordHash, createdAt: new Date().toISOString() })
-						.run();
-					set.headers["set-cookie"] = createSession(user.id);
-				});
-			} catch (error) {
+		});
+	if (process.env.API_DOCS === "1") app.use(apiDocs());
+	return app
+		.get(
+			"/api/health",
+			() => {
+				sqlite.query("SELECT 1").get();
+				return { status: "ok" };
+			},
+			{ detail: apiOperations.health },
+		)
+		.post(
+			"/api/auth/signup",
+			async ({ body, set }) => {
+				check(validateAuth(body, true));
+				const fields = record(body);
+				const email = text(fields.email).trim().toLowerCase();
 				if (db.select({ id: users.id }).from(users).where(eq(users.email, email)).get())
 					fail(409, "EMAIL_EXISTS", { email: "EMAIL_EXISTS" });
-				throw error;
-			}
-			set.status = 201;
-			return { user };
-		})
-		.post("/api/auth/signin", async ({ body, set }) => {
-			check(validateAuth(body, false));
-			const fields = record(body);
-			const user = db
-				.select()
-				.from(users)
-				.where(eq(users.email, text(fields.email).trim().toLowerCase()))
-				.get();
-			if (!user || !(await Bun.password.verify(text(fields.password), user.passwordHash)))
-				fail(401, "INVALID_CREDENTIALS");
-			set.headers["set-cookie"] = createSession(user.id);
-			return { user: { id: user.id, nickname: user.nickname } };
-		})
-		.post("/api/auth/signout", ({ request, set }) => {
-			const token = sessionCookie(request.headers).split("=")[1];
-			if (token)
-				db.delete(sessions)
-					.where(eq(sessions.tokenHash, hash(token)))
-					.run();
-			set.headers["set-cookie"] = serialize("", 0);
-			return new Response(null, { status: 204 });
-		})
-		.get("/api/auth/me", ({ request }) => ({ user: requireUser(request) }))
+				const passwordHash = await Bun.password.hash(text(fields.password), { algorithm: "argon2id" });
+				const user = { id: crypto.randomUUID(), nickname: text(fields.nickname).trim() };
+				try {
+					db.transaction((tx) => {
+						tx.insert(users)
+							.values({ ...user, email, passwordHash, createdAt: new Date().toISOString() })
+							.run();
+						set.headers["set-cookie"] = createSession(user.id);
+					});
+				} catch (error) {
+					if (db.select({ id: users.id }).from(users).where(eq(users.email, email)).get())
+						fail(409, "EMAIL_EXISTS", { email: "EMAIL_EXISTS" });
+					throw error;
+				}
+				set.status = 201;
+				return { user };
+			},
+			{ detail: apiOperations.signup },
+		)
+		.post(
+			"/api/auth/signin",
+			async ({ body, set }) => {
+				check(validateAuth(body, false));
+				const fields = record(body);
+				const user = db
+					.select()
+					.from(users)
+					.where(eq(users.email, text(fields.email).trim().toLowerCase()))
+					.get();
+				if (!user || !(await Bun.password.verify(text(fields.password), user.passwordHash)))
+					fail(401, "INVALID_CREDENTIALS");
+				set.headers["set-cookie"] = createSession(user.id);
+				return { user: { id: user.id, nickname: user.nickname } };
+			},
+			{ detail: apiOperations.signin },
+		)
+		.post(
+			"/api/auth/signout",
+			({ request, set }) => {
+				const token = sessionCookie(request.headers).split("=")[1];
+				if (token)
+					db.delete(sessions)
+						.where(eq(sessions.tokenHash, hash(token)))
+						.run();
+				set.headers["set-cookie"] = serialize("", 0);
+				return new Response(null, { status: 204 });
+			},
+			{ detail: apiOperations.signout },
+		)
+		.get("/api/auth/me", ({ request }) => ({ user: requireUser(request) }), { detail: apiOperations.me })
 		.ws("/api/chat", {
 			async beforeHandle({ request }) {
 				if (!chatOrigins.has(request.headers.get("origin") ?? "")) fail(403, "ORIGIN_FORBIDDEN");
@@ -266,84 +285,100 @@ export function createApp(
 				chatListeners.delete(ws.id);
 			},
 		})
-		.get("/api/posts", async ({ query, set }) => {
-			if (query.language && !isLanguage(query.language))
-				fail(422, "VALIDATION", { language: "LANGUAGE_INVALID" });
-			const pageText = query.page ?? "1";
-			const page = Number(pageText);
-			if (
-				!/^[1-9]\d*$/.test(pageText) ||
-				!Number.isSafeInteger(page) ||
-				page > Math.floor(Number.MAX_SAFE_INTEGER / 12)
-			)
-				fail(422, "VALIDATION", { page: "PAGE_INVALID" });
-			const version =
-				sqlite.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version ?? 0;
-			const cacheKey = cache?.key(page, query.language || "all", version);
-			const cached = cache && cacheKey ? await cache.get(cacheKey) : undefined;
-			set.headers["x-cache"] = cached === undefined ? "BYPASS" : "MISS";
-			if (cached) {
-				try {
-					const result = JSON.parse(cached);
-					set.headers["x-cache"] = "HIT";
-					return result;
-				} catch {
-					logger.warn("Invalid cached list; reading from SQLite");
+		.get(
+			"/api/posts",
+			async ({ query, set }) => {
+				if (query.language && !isLanguage(query.language))
+					fail(422, "VALIDATION", { language: "LANGUAGE_INVALID" });
+				const pageText = query.page ?? "1";
+				const page = Number(pageText);
+				if (
+					!/^[1-9]\d*$/.test(pageText) ||
+					!Number.isSafeInteger(page) ||
+					page > Math.floor(Number.MAX_SAFE_INTEGER / 12)
+				)
+					fail(422, "VALIDATION", { page: "PAGE_INVALID" });
+				const version =
+					sqlite.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version ?? 0;
+				const cacheKey = cache?.key(page, query.language || "all", version);
+				const cached = cache && cacheKey ? await cache.get(cacheKey) : undefined;
+				set.headers["x-cache"] = cached === undefined ? "BYPASS" : "MISS";
+				if (cached) {
+					try {
+						const result = JSON.parse(cached);
+						set.headers["x-cache"] = "HIT";
+						return result;
+					} catch {
+						logger.warn("Invalid cached list; reading from SQLite");
+					}
 				}
-			}
-			const filter = query.language ? eq(posts.language, query.language as Language) : undefined;
-			const items = db
-				.select({
-					id: posts.id,
-					title: posts.title,
-					language: posts.language,
-					createdAt: posts.createdAt,
-					updatedAt: posts.updatedAt,
-					author: { id: users.id, nickname: users.nickname },
-				})
-				.from(posts)
-				.innerJoin(users, eq(posts.authorId, users.id))
-				.where(filter)
-				.orderBy(desc(posts.createdAt), desc(posts.id))
-				.limit(12)
-				.offset((page - 1) * 12)
-				.all();
-			const total = db.select({ value: count() }).from(posts).where(filter).get()?.value ?? 0;
-			const result = { items, page, pageSize: 12, total };
-			if (cache && cacheKey && cached !== undefined) await cache.set(cacheKey, JSON.stringify(result));
-			return result;
-		})
-		.get("/api/posts/:id", ({ params }) => getPost(params.id))
-		.post("/api/posts", ({ request, body, set }) => {
-			const user = requireUser(request);
-			const fields = postValues(body);
-			const id = crypto.randomUUID();
-			const now = new Date().toISOString();
-			db.insert(posts)
-				.values({ ...fields, id, authorId: user.id, createdAt: now, updatedAt: now })
-				.run();
-			set.status = 201;
-			cache?.invalidate();
-			return getPost(id);
-		})
-		.patch("/api/posts/:id", ({ params, request, body }) => {
-			const user = requireUser(request);
-			if (getPost(params.id).author.id !== user.id) fail(403, "FORBIDDEN");
-			const fields = postValues(body);
-			db.update(posts)
-				.set({ ...fields, updatedAt: new Date().toISOString() })
-				.where(and(eq(posts.id, params.id), eq(posts.authorId, user.id)))
-				.run();
-			cache?.invalidate();
-			return getPost(params.id);
-		})
-		.delete("/api/posts/:id", ({ params, request }) => {
-			const user = requireUser(request);
-			if (getPost(params.id).author.id !== user.id) fail(403, "FORBIDDEN");
-			db.delete(posts)
-				.where(and(eq(posts.id, params.id), eq(posts.authorId, user.id)))
-				.run();
-			cache?.invalidate();
-			return new Response(null, { status: 204 });
-		});
+				const filter = query.language ? eq(posts.language, query.language as Language) : undefined;
+				const items = db
+					.select({
+						id: posts.id,
+						title: posts.title,
+						language: posts.language,
+						createdAt: posts.createdAt,
+						updatedAt: posts.updatedAt,
+						author: { id: users.id, nickname: users.nickname },
+					})
+					.from(posts)
+					.innerJoin(users, eq(posts.authorId, users.id))
+					.where(filter)
+					.orderBy(desc(posts.createdAt), desc(posts.id))
+					.limit(12)
+					.offset((page - 1) * 12)
+					.all();
+				const total = db.select({ value: count() }).from(posts).where(filter).get()?.value ?? 0;
+				const result = { items, page, pageSize: 12, total };
+				if (cache && cacheKey && cached !== undefined) await cache.set(cacheKey, JSON.stringify(result));
+				return result;
+			},
+			{ detail: apiOperations.list },
+		)
+		.get("/api/posts/:id", ({ params }) => getPost(params.id), { detail: apiOperations.detail })
+		.post(
+			"/api/posts",
+			({ request, body, set }) => {
+				const user = requireUser(request);
+				const fields = postValues(body);
+				const id = crypto.randomUUID();
+				const now = new Date().toISOString();
+				db.insert(posts)
+					.values({ ...fields, id, authorId: user.id, createdAt: now, updatedAt: now })
+					.run();
+				set.status = 201;
+				cache?.invalidate();
+				return getPost(id);
+			},
+			{ detail: apiOperations.create },
+		)
+		.patch(
+			"/api/posts/:id",
+			({ params, request, body }) => {
+				const user = requireUser(request);
+				if (getPost(params.id).author.id !== user.id) fail(403, "FORBIDDEN");
+				const fields = postValues(body);
+				db.update(posts)
+					.set({ ...fields, updatedAt: new Date().toISOString() })
+					.where(and(eq(posts.id, params.id), eq(posts.authorId, user.id)))
+					.run();
+				cache?.invalidate();
+				return getPost(params.id);
+			},
+			{ detail: apiOperations.update },
+		)
+		.delete(
+			"/api/posts/:id",
+			({ params, request }) => {
+				const user = requireUser(request);
+				if (getPost(params.id).author.id !== user.id) fail(403, "FORBIDDEN");
+				db.delete(posts)
+					.where(and(eq(posts.id, params.id), eq(posts.authorId, user.id)))
+					.run();
+				cache?.invalidate();
+				return new Response(null, { status: 204 });
+			},
+			{ detail: apiOperations.delete },
+		);
 }

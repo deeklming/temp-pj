@@ -66,7 +66,7 @@ func run(cfg board.Config, logger *slog.Logger) (started bool, err error) {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	handler, err := board.NewHandler(ctx, db, valkey, cfg.Origin, logger)
+	handler, err := board.NewHandler(ctx, db, valkey, cfg.Origin, logger, cfg.APIDocs)
 	if err != nil {
 		return false, err
 	}

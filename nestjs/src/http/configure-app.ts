@@ -1,7 +1,9 @@
 import type { Server } from "node:http";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { ChatService } from "../chat/chat.service.js";
+import { SESSION_COOKIE } from "../common/contracts.js";
 import { logger } from "../infra/logger.js";
 
 const json = express.json({ strict: false, limit: "256kb" });
@@ -61,4 +63,17 @@ export function configureApp(app: NestExpressApplication) {
 	parser.patch("/api/posts/:id", parse);
 	app.use(parser);
 	app.get(ChatService).attach(app.getHttpServer() as Server);
+
+	if (process.env.API_DOCS === "1") {
+		const config = new DocumentBuilder()
+			.setTitle("Temp PJ Board API (NestJS)")
+			.setVersion("1.0")
+			.addCookieAuth(SESSION_COOKIE, { type: "apiKey" }, "session")
+			.build();
+		SwaggerModule.setup("docs", app, () => SwaggerModule.createDocument(app, config), {
+			jsonDocumentUrl: "/openapi.json",
+			raw: ["json"],
+			swaggerOptions: { url: "/openapi.json", validatorUrl: null },
+		});
+	}
 }

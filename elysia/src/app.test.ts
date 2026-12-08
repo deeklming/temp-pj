@@ -34,6 +34,57 @@ function request(path: string, method = "GET", body?: unknown, cookie = "", requ
 	);
 }
 
+test("serves Swagger UI and the ten HTTP operations only when enabled", async () => {
+	const prior = process.env.API_DOCS;
+	try {
+		for (const setting of [undefined, "0", "true", "1"]) {
+			if (setting === undefined) delete process.env.API_DOCS;
+			else process.env.API_DOCS = setting;
+			const server = createApp(database, { origin });
+			const ui = await server.handle(new Request("http://localhost:3001/docs"));
+			const spec = await server.handle(new Request("http://localhost:3001/openapi.json"));
+			if (setting !== "1") {
+				expect([ui.status, spec.status]).toEqual([404, 404]);
+				continue;
+			}
+			expect([ui.status, spec.status]).toEqual([200, 200]);
+			const html = await ui.text();
+			expect(html).toContain("SwaggerUIBundle");
+			expect(html).toContain('"url":"/openapi.json"');
+			const document = JSON.parse(await spec.text());
+			expect(document.openapi).toMatch(/^3\./);
+			expect(
+				Object.fromEntries(
+					Object.entries(document.paths).map(([path, methods]) => [
+						path,
+						Object.keys(methods as object).sort(),
+					]),
+				),
+			).toEqual({
+				"/api/health": ["get"],
+				"/api/auth/signup": ["post"],
+				"/api/auth/signin": ["post"],
+				"/api/auth/signout": ["post"],
+				"/api/auth/me": ["get"],
+				"/api/posts": ["get", "post"],
+				"/api/posts/{id}": ["delete", "get", "patch"],
+			});
+			expect(document.components.securitySchemes.sessionCookie).toEqual({
+				type: "apiKey",
+				in: "cookie",
+				name: "temppj_session",
+			});
+			expect(document.paths["/api/auth/me"].get.security).toEqual([{ sessionCookie: [] }]);
+			expect(document.paths["/api/auth/signin"].post.requestBody.content["application/json"]).toBeDefined();
+			expect(document.paths["/api/posts/{id}"].delete.responses["204"].content).toBeUndefined();
+		}
+	} finally {
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		if (prior === undefined) delete process.env.API_DOCS;
+		else process.env.API_DOCS = prior;
+	}
+});
+
 test("writes one structured request record when a handler fails", async () => {
 	const lines: string[] = [];
 	try {

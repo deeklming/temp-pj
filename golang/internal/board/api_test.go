@@ -22,7 +22,7 @@ const testOrigin = "http://localhost:3000"
 func TestRequestLogging(t *testing.T) {
 	db := testDB(t, ":memory:")
 	var logs bytes.Buffer
-	h, err := NewHandler(t.Context(), db, nil, testOrigin, slog.New(slog.NewJSONHandler(&logs, nil)))
+	h, err := NewHandler(t.Context(), db, nil, testOrigin, slog.New(slog.NewJSONHandler(&logs, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func signup(t *testing.T, h http.Handler, name string) string {
 
 func TestAPI(t *testing.T) {
 	db := testDB(t, ":memory:")
-	h, err := NewHandler(t.Context(), db, nil, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, err := NewHandler(t.Context(), db, nil, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func testHandler(t *testing.T, db *gorm.DB, valkeyURL string) http.Handler {
 	if valkey != nil {
 		t.Cleanup(func() { valkey.Close() })
 	}
-	h, err := NewHandler(context.Background(), db, valkey, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, err := NewHandler(context.Background(), db, valkey, testOrigin, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}

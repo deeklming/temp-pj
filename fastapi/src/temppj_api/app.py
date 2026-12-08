@@ -16,6 +16,7 @@ from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
+from . import openapi
 from .auth import (
     cookie_header,
     create_session,
@@ -65,7 +66,14 @@ def create_app(settings=None):
                 cache.close()
             app.state.database.close()
 
-    app = FastAPI(lifespan=lifespan, redirect_slashes=False)
+    app = FastAPI(
+        title="Temp PJ FastAPI",
+        lifespan=lifespan,
+        redirect_slashes=False,
+        docs_url="/docs" if settings.api_docs else None,
+        redoc_url="/redoc" if settings.api_docs else None,
+        openapi_url="/openapi.json" if settings.api_docs else None,
+    )
     app.state.settings = settings
     app.state.cache = cache
     app.state.chat = broker
@@ -154,12 +162,20 @@ def create_app(settings=None):
             raise ApiFault(404, "POST_NOT_FOUND")
         return post
 
-    @app.get("/api/health")
+    @app.get("/api/health", responses={200: {"model": openapi.HealthBody}, **openapi.error_responses()})
     def health(db: SessionDep):
         db.exec(select(1)).one()
         return {"status": "ok"}
 
-    @app.post("/api/auth/signup", status_code=201)
+    @app.post(
+        "/api/auth/signup",
+        status_code=201,
+        responses={
+            201: {"model": openapi.UserBody, "headers": openapi.COOKIE_HEADER},
+            **openapi.error_responses(403, 409, 422),
+        },
+        openapi_extra=openapi.request_body(openapi.SignupBody),
+    )
     def signup(response: Response, db: SessionDep, body: Annotated[object, Body()] = None):
         check(validate_auth(body, True))
         fields = record(body)
@@ -186,7 +202,14 @@ def create_app(settings=None):
         response.headers["set-cookie"] = cookie_header(token, settings.origin)
         return {"user": {"id": person.id, "nickname": person.nickname}}
 
-    @app.post("/api/auth/signin")
+    @app.post(
+        "/api/auth/signin",
+        responses={
+            200: {"model": openapi.UserBody, "headers": openapi.COOKIE_HEADER},
+            **openapi.error_responses(401, 403, 422),
+        },
+        openapi_extra=openapi.request_body(openapi.Credentials),
+    )
     def signin(response: Response, db: SessionDep, body: Annotated[object, Body()] = None):
         check(validate_auth(body))
         fields = record(body)
@@ -206,7 +229,11 @@ def create_app(settings=None):
         response.headers["set-cookie"] = cookie_header(token, settings.origin)
         return {"user": {"id": person.id, "nickname": person.nickname}}
 
-    @app.post("/api/auth/signout", status_code=204)
+    @app.post(
+        "/api/auth/signout",
+        status_code=204,
+        responses={204: {"headers": openapi.COOKIE_HEADER}, **openapi.error_responses(403)},
+    )
     def signout(request: Request, db: SessionDep):
         token = token_from_cookie(request.headers.get("cookie"))
         row = db.get(LoginSession, token_hash(token)) if token else None
@@ -217,11 +244,19 @@ def create_app(settings=None):
             status_code=204, headers={"set-cookie": cookie_header("", settings.origin, 0)}
         )
 
-    @app.get("/api/auth/me")
+    @app.get(
+        "/api/auth/me",
+        responses={200: {"model": openapi.UserBody}, **openapi.error_responses(401)},
+        openapi_extra=openapi.SESSION_REQUIRED,
+    )
     def me(request: Request, db: SessionDep):
         return {"user": user(request, db)}
 
-    @app.get("/api/posts")
+    @app.get(
+        "/api/posts",
+        responses={200: {"model": openapi.PostPage}, **openapi.error_responses(422)},
+        openapi_extra=openapi.POST_QUERY,
+    )
     def posts(request: Request, response: Response, db: SessionDep):
         language = request.query_params.get("language") or None
         if language and language not in LANGUAGES:
@@ -262,7 +297,10 @@ def create_app(settings=None):
             cache.set(key, json.dumps(result))
         return result
 
-    @app.get("/api/posts/{post_id}")
+    @app.get(
+        "/api/posts/{post_id}",
+        responses={200: {"model": openapi.PostDetail}, **openapi.error_responses(404, 422)},
+    )
     def detail(post_id: str, db: SessionDep):
         return public_post(get_post(post_id, db), db)
 
@@ -275,7 +313,12 @@ def create_app(settings=None):
             "language": fields["language"],
         }
 
-    @app.post("/api/posts", status_code=201)
+    @app.post(
+        "/api/posts",
+        status_code=201,
+        responses={201: {"model": openapi.PostDetail}, **openapi.error_responses(401, 403, 422)},
+        openapi_extra={**openapi.request_body(openapi.PostBody), **openapi.SESSION_REQUIRED},
+    )
     def create(request: Request, db: SessionDep, body: Annotated[object, Body()] = None):
         person = user(request, db)
         timestamp = now()
@@ -292,7 +335,11 @@ def create_app(settings=None):
             cache.invalidate()
         return public_post(post, db)
 
-    @app.patch("/api/posts/{post_id}")
+    @app.patch(
+        "/api/posts/{post_id}",
+        responses={200: {"model": openapi.PostDetail}, **openapi.error_responses(401, 403, 404, 422)},
+        openapi_extra={**openapi.request_body(openapi.PostBody), **openapi.SESSION_REQUIRED},
+    )
     def update(
         post_id: str, request: Request, db: SessionDep, body: Annotated[object, Body()] = None
     ):
@@ -309,7 +356,12 @@ def create_app(settings=None):
             cache.invalidate()
         return public_post(post, db)
 
-    @app.delete("/api/posts/{post_id}", status_code=204)
+    @app.delete(
+        "/api/posts/{post_id}",
+        status_code=204,
+        responses=openapi.error_responses(401, 403, 404, 422),
+        openapi_extra=openapi.SESSION_REQUIRED,
+    )
     def delete(post_id: str, request: Request, db: SessionDep):
         person = user(request, db)
         post = get_post(post_id, db)
@@ -326,4 +378,8 @@ def create_app(settings=None):
             return current_user(db, cookie)
 
     register_chat(app, settings.origin, chat_user, broker)
+    if settings.api_docs:
+        app.openapi().setdefault("components", {}).setdefault("securitySchemes", {})[
+            "sessionCookie"
+        ] = openapi.SESSION_COOKIE
     return app

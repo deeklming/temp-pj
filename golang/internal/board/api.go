@@ -49,7 +49,7 @@ func validation(fields map[string]string) response {
 
 type endpoint func(http.ResponseWriter, *http.Request) (response, error)
 
-func NewHandler(shutdown context.Context, db *gorm.DB, valkey *redis.Client, origin string, log *slog.Logger) (http.Handler, error) {
+func NewHandler(shutdown context.Context, db *gorm.DB, valkey *redis.Client, origin string, log *slog.Logger, apiDocs bool) (http.Handler, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, errors.New("APP_ORIGIN must be an HTTP(S) origin")
@@ -77,6 +77,9 @@ func NewHandler(shutdown context.Context, db *gorm.DB, valkey *redis.Client, ori
 	mux.HandleFunc("PATCH /api/posts/{id}", s.wrap(s.updatePost, true))
 	mux.HandleFunc("DELETE /api/posts/{id}", s.wrap(s.deletePost))
 	mux.HandleFunc("GET /api/chat", s.wrap(s.chat))
+	if apiDocs {
+		registerAPIDocs(mux)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		if strings.HasSuffix(r.URL.Path, "/") && !strings.HasSuffix(r.URL.Path, "//") {

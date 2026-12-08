@@ -1,9 +1,11 @@
 import { Controller, Get, Inject, Req, Res } from "@nestjs/common";
+import { ApiExcludeController } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { fail } from "../common/validation.js";
 import { ChatService } from "./chat.service.js";
 
 @Controller("api/chat")
+@ApiExcludeController()
 export class ChatController {
 	constructor(@Inject(ChatService) private readonly chat: ChatService) {}
 

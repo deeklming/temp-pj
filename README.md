@@ -160,6 +160,7 @@ pnpm run start:dev
 | `API_URL` | `http://127.0.0.1:3001` | 프런트엔드에서 연결할 백엔드 주소 |
 | `API_HOST` | `127.0.0.1` | 백엔드가 수신하는 인터페이스 |
 | `API_PORT` | `3001` | 백엔드 포트 |
+| `API_DOCS` | `0` | `1`이면 Swagger UI와 OpenAPI 명세를 제공 |
 | `CHAT_SAME_ORIGIN` | `0` | `1`이면 브라우저가 프런트엔드 공개 주소의 `/api/chat`으로 접속 |
 | `DATABASE_PATH` | `db/board.sqlite` | 각 백엔드 디렉터리 기준 SQLite 경로 |
 | `VALKEY_URL` | 미설정 | 목록 캐시와 실시간 채팅에 사용할 Valkey 주소 |
@@ -174,6 +175,14 @@ pnpm run start:dev
 | WebSocket | `/api/chat` | 회원 전용 공용 채팅 |
 
 변경 API를 직접 호출할 때는 `APP_ORIGIN`과 일치하는 `Origin` 헤더를 전달합니다. 기본 로컬 모드에서 브라우저의 채팅 소켓은 `API_URL`을 바탕으로 백엔드에 직접 연결합니다.
+
+### 개발용 API 문서
+
+Elysia, FastAPI, Go, NestJS 모두 루트 `.env`에서 `API_DOCS=1`로 설정하고 백엔드를 다시 시작하면 [Swagger UI](http://127.0.0.1:3001/docs)와 [OpenAPI JSON](http://127.0.0.1:3001/openapi.json)을 제공합니다. FastAPI에서는 [ReDoc](http://127.0.0.1:3001/redoc)도 열립니다. UI의 외부 리소스에 접속할 수 없는 환경에서도 JSON 명세를 받을 수 있습니다.
+
+Swagger UI에서 로그인이나 게시글 변경을 직접 시험할 때는 백엔드만 실행하는 로컬 세션에서 `APP_ORIGIN=http://127.0.0.1:3001`로 설정하고 같은 주소로 문서를 엽니다. 로그인 성공 후 브라우저가 받은 `temppj_session` 쿠키로 `GET /api/auth/me`를 호출할 수 있습니다. 프런트엔드와 다시 연동할 때는 프런트엔드 주소로 `APP_ORIGIN`을 되돌립니다.
+
+WebSocket 채팅은 별도 인터페이스입니다. 브라우저의 WebSocket 클라이언트에서 `/api/chat`에 연결하며, 채팅 인증과 출처 검사는 위의 공통 API 설명을 따릅니다.
 
 채팅을 사용하려면 `VALKEY_URL`에 실행 중인 Valkey 주소를 설정합니다. 채팅 메시지는 같은 백엔드에 접속한 사용자에게 전달됩니다. Valkey가 없거나 연결이 끊기면 게시판 목록은 SQLite에서 조회할 수 있습니다. 화면에는 최근 100개 채팅 메시지까지 표시합니다.
 

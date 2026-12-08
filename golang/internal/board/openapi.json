@@ -1,0 +1,292 @@
+{
+	"openapi": "3.0.3",
+	"info": {
+		"title": "Temp PJ Go API",
+		"version": "1.0.0",
+		"description": "To try sign-in or write operations, open these docs from the same origin configured as APP_ORIGIN. Sign-in sets the browser's session cookie."
+	},
+	"paths": {
+		"/api/health": {
+			"get": {
+				"summary": "Check API and database health",
+				"responses": {
+					"200": {
+						"description": "Database is reachable",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"required": ["status"],
+									"properties": { "status": { "type": "string", "enum": ["ok"] } }
+								}
+							}
+						}
+					},
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		},
+		"/api/auth/signup": {
+			"post": {
+				"summary": "Create an account and start a session",
+				"requestBody": { "$ref": "#/components/requestBodies/Signup" },
+				"responses": {
+					"201": { "$ref": "#/components/responses/SignedIn" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"409": { "$ref": "#/components/responses/EmailConflict" },
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		},
+		"/api/auth/signin": {
+			"post": {
+				"summary": "Sign in and set the session cookie",
+				"requestBody": { "$ref": "#/components/requestBodies/Signin" },
+				"responses": {
+					"200": { "$ref": "#/components/responses/SignedIn" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		},
+		"/api/auth/signout": {
+			"post": {
+				"summary": "End the current session and clear the cookie",
+				"security": [{}, { "sessionCookie": [] }],
+				"responses": {
+					"204": {
+						"description": "Session cookie cleared",
+						"headers": { "Set-Cookie": { "schema": { "type": "string" } } }
+					},
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		},
+		"/api/auth/me": {
+			"get": {
+				"summary": "Get the signed-in user",
+				"security": [{ "sessionCookie": [] }],
+				"responses": {
+					"200": {
+						"description": "Current user",
+						"content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserResponse" } } }
+					},
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		},
+		"/api/posts": {
+			"get": {
+				"summary": "List posts",
+				"parameters": [
+					{
+						"name": "language",
+						"in": "query",
+						"description": "Omit or leave empty to include all languages.",
+						"schema": { "type": "string", "enum": ["", "ko-KR", "en-US", "ja-JP"] }
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "maximum": 750599937895082, "default": 1 }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A page of post summaries. The list omits post content.",
+						"headers": { "X-Cache": { "schema": { "type": "string", "enum": ["BYPASS", "MISS", "HIT"] } } },
+						"content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostList" } } }
+					},
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			},
+			"post": {
+				"summary": "Create a post",
+				"security": [{ "sessionCookie": [] }],
+				"requestBody": { "$ref": "#/components/requestBodies/Post" },
+				"responses": {
+					"201": { "$ref": "#/components/responses/PostDetail" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		},
+		"/api/posts/{id}": {
+			"parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+			"get": {
+				"summary": "Read a post",
+				"responses": {
+					"200": { "$ref": "#/components/responses/PostDetail" },
+					"404": { "$ref": "#/components/responses/PostNotFound" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			},
+			"patch": {
+				"summary": "Update a post you own",
+				"security": [{ "sessionCookie": [] }],
+				"requestBody": { "$ref": "#/components/requestBodies/Post" },
+				"responses": {
+					"200": { "$ref": "#/components/responses/PostDetail" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"404": { "$ref": "#/components/responses/PostNotFound" },
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			},
+			"delete": {
+				"summary": "Delete a post you own",
+				"security": [{ "sessionCookie": [] }],
+				"responses": {
+					"204": { "description": "Post deleted" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"404": { "$ref": "#/components/responses/PostNotFound" },
+					"500": { "$ref": "#/components/responses/InternalError" }
+				}
+			}
+		}
+	},
+	"components": {
+		"securitySchemes": {
+			"sessionCookie": { "type": "apiKey", "in": "cookie", "name": "temppj_session" }
+		},
+		"requestBodies": {
+			"Signin": {
+				"required": true,
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Signin" } } }
+			},
+			"Signup": {
+				"required": true,
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Signup" } } }
+			},
+			"Post": {
+				"required": true,
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostInput" } } }
+			}
+		},
+		"responses": {
+			"SignedIn": {
+				"description": "Signed-in user",
+				"headers": { "Set-Cookie": { "schema": { "type": "string" } } },
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserResponse" } } }
+			},
+			"PostDetail": {
+				"description": "Post with content",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostDetail" } } }
+			},
+			"Unauthorized": {
+				"description": "Invalid credentials or a missing or invalid session",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+			},
+			"Forbidden": {
+				"description": "Request origin is rejected or the user does not own the post",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+			},
+			"PostNotFound": {
+				"description": "Post not found",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+			},
+			"EmailConflict": {
+				"description": "Email address already registered",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+			},
+			"ValidationError": {
+				"description": "Invalid input",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+			},
+			"InternalError": {
+				"description": "Internal server error",
+				"content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+			}
+		},
+		"schemas": {
+			"Language": { "type": "string", "enum": ["ko-KR", "en-US", "ja-JP"] },
+			"Signin": {
+				"type": "object",
+				"required": ["email", "password"],
+				"properties": {
+					"email": { "type": "string", "format": "email", "maxLength": 254 },
+					"password": { "type": "string", "format": "password", "minLength": 8, "maxLength": 128 }
+				}
+			},
+			"Signup": {
+				"allOf": [
+					{ "$ref": "#/components/schemas/Signin" },
+					{
+						"type": "object",
+						"required": ["nickname"],
+						"properties": { "nickname": { "type": "string", "minLength": 2, "maxLength": 30 } }
+					}
+				]
+			},
+			"UserResponse": {
+				"type": "object",
+				"required": ["user"],
+				"properties": { "user": { "$ref": "#/components/schemas/PublicUser" } }
+			},
+			"PublicUser": {
+				"type": "object",
+				"required": ["id", "nickname"],
+				"properties": { "id": { "type": "string" }, "nickname": { "type": "string" } }
+			},
+			"PostInput": {
+				"type": "object",
+				"required": ["title", "content", "language"],
+				"properties": {
+					"title": { "type": "string", "minLength": 1, "maxLength": 100 },
+					"content": { "type": "string", "minLength": 1, "maxLength": 10000 },
+					"language": { "$ref": "#/components/schemas/Language" }
+				}
+			},
+			"PostSummary": {
+				"type": "object",
+				"required": ["id", "author", "title", "language", "createdAt", "updatedAt"],
+				"properties": {
+					"id": { "type": "string" },
+					"author": { "$ref": "#/components/schemas/PublicUser" },
+					"title": { "type": "string" },
+					"language": { "$ref": "#/components/schemas/Language" },
+					"createdAt": { "type": "string", "format": "date-time" },
+					"updatedAt": { "type": "string", "format": "date-time" }
+				}
+			},
+			"PostDetail": {
+				"allOf": [
+					{ "$ref": "#/components/schemas/PostSummary" },
+					{
+						"type": "object",
+						"required": ["content"],
+						"properties": { "content": { "type": "string" } }
+					}
+				]
+			},
+			"PostList": {
+				"type": "object",
+				"required": ["items", "page", "pageSize", "total"],
+				"properties": {
+					"items": { "type": "array", "items": { "$ref": "#/components/schemas/PostSummary" } },
+					"page": { "type": "integer", "minimum": 1 },
+					"pageSize": { "type": "integer", "enum": [12] },
+					"total": { "type": "integer", "minimum": 0 }
+				}
+			},
+			"Error": {
+				"type": "object",
+				"required": ["code"],
+				"properties": {
+					"code": { "type": "string" },
+					"fieldErrors": { "type": "object", "additionalProperties": { "type": "string" } }
+				}
+			}
+		}
+	}
+}

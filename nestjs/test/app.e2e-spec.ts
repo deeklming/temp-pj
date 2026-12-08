@@ -13,7 +13,8 @@ const origin = "http://localhost:3000";
 describe("board HTTP contract", () => {
 	let app: NestExpressApplication;
 
-	beforeEach(async () => {
+	async function startApp(apiDocs: string | undefined) {
+		vi.stubEnv("API_DOCS", apiDocs);
 		vi.stubEnv("DATABASE_PATH", ":memory:");
 		vi.stubEnv("APP_ORIGIN", origin);
 		vi.stubEnv("VALKEY_URL", "");
@@ -21,11 +22,58 @@ describe("board HTTP contract", () => {
 		app = fixture.createNestApplication<NestExpressApplication>({ bodyParser: false });
 		configureApp(app);
 		await app.init();
+	}
+
+	beforeEach(async () => {
+		await startApp(undefined);
 	});
 
 	afterEach(async () => {
 		await app?.close();
 		vi.unstubAllEnvs();
+	});
+
+	it("serves Swagger UI and the ten board HTTP operations only when enabled", async () => {
+		for (const flag of [undefined, "true", "1"]) {
+			await app.close();
+			await startApp(flag);
+			const api = request(app.getHttpServer());
+			if (flag !== "1") {
+				for (const path of ["/docs", "/docs/swagger-ui-bundle.js", "/openapi.json"])
+					await api.get(path).expect(404);
+				continue;
+			}
+
+			const ui = await api.get("/docs").expect(200);
+			expect(ui.text).toContain("Swagger UI");
+			await api.get("/docs/swagger-ui-bundle.js").expect(200);
+			const { body } = await api.get("/openapi.json").expect(200);
+			expect(body.openapi).toMatch(/^3\./);
+			expect(Object.values(body.paths).flatMap((path) => Object.keys(path as object))).toHaveLength(10);
+			expect(body.paths["/api/chat"]).toBeUndefined();
+			expect(body.components.securitySchemes.session).toMatchObject({
+				type: "apiKey",
+				in: "cookie",
+				name: "temppj_session",
+			});
+			expect(body.paths["/api/auth/me"].get.security).toEqual([{ session: [] }]);
+			expect(body.paths["/api/posts"].post.requestBody.content["application/json"]).toBeDefined();
+			await api.get("/docs-yaml").expect(404);
+
+			const browser = request.agent(app.getHttpServer());
+			const account = { email: "docs@example.test", password: "DocsPassword123!" };
+			await browser.get("/api/health").expect(200, { status: "ok" });
+			await browser
+				.post("/api/auth/signup")
+				.set("Origin", origin)
+				.send({ ...account, nickname: "Docs" })
+				.expect(201);
+			await browser.post("/api/auth/signout").set("Origin", origin).expect(204);
+			await browser.post("/api/auth/signin").set("Origin", "http://127.0.0.1:3001").send(account).expect(403);
+			await browser.post("/api/auth/signin").set("Origin", origin).send(account).expect(200);
+			const me = await browser.get("/api/auth/me").expect(200);
+			expect(me.body.user.nickname).toBe("Docs");
+		}
 	});
 
 	it("logs each finished HTTP response without query, header, or body data", async () => {
