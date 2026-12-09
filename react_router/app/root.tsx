@@ -1,4 +1,5 @@
-import { Globe2, PenLine } from "lucide-react";
+import { Globe2, Moon, PenLine, Sun } from "lucide-react";
+import { useState } from "react";
 import {
 	data,
 	Form,
@@ -12,6 +13,7 @@ import {
 	type ShouldRevalidateFunction,
 	useLocation,
 	useNavigation,
+	useRouteLoaderData,
 } from "react-router";
 import { LANGUAGES } from "~/lib/contracts";
 import { detectLanguage } from "~/lib/language";
@@ -24,14 +26,14 @@ import { Button } from "./shadcn/components/ui/button";
 import "./app.css";
 
 export async function loader({ request }: Route.LoaderArgs) {
-	const cookie =
+	const cookies =
 		request.headers
 			.get("cookie")
 			?.split(";")
-			.map((part) => part.trim())
-			.find((part) => part.startsWith("temppj_language="))
-			?.split("=")[1] ?? "";
+			.map((part) => part.trim()) ?? [];
+	const cookie = cookies.find((part) => part.startsWith("temppj_language="))?.split("=")[1] ?? "";
 	const language = detectLanguage(cookie, request.headers.get("accept-language") ?? "");
+	const darkMode = cookies.includes("temppj_theme=dark");
 	const { user, headers, unavailable } = await getCurrentUser(request);
 	logger.info("Page loader {method} {path} {status}", {
 		method: request.method,
@@ -39,7 +41,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		status: unavailable ? 502 : 200,
 	});
 	return data(
-		{ user, language, sessionUnavailable: !!unavailable },
+		{ user, language, darkMode, sessionUnavailable: !!unavailable },
 		{ status: unavailable ? 502 : 200, headers },
 	);
 }
@@ -53,10 +55,21 @@ export const meta: Route.MetaFunction = ({ data: result }) => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
 	const { language, user, sessionUnavailable, t } = useApp();
+	const root = useRouteLoaderData<typeof loader>("root");
+	const [darkMode, setDarkMode] = useState(root?.darkMode ?? false);
 	const location = useLocation();
 	const busy = useNavigation().state !== "idle";
+
+	function toggleTheme() {
+		const nextDarkMode = !darkMode;
+		setDarkMode(nextDarkMode);
+		const secure = window.location.protocol === "https:" ? "; Secure" : "";
+		// biome-ignore lint/suspicious/noDocumentCookie: A client preference cookie lets the server render the saved theme on reload.
+		document.cookie = `temppj_theme=${nextDarkMode ? "dark" : "light"}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`;
+	}
+
 	return (
-		<html lang={language}>
+		<html lang={language} className={darkMode ? "dark" : undefined}>
 			<head>
 				<meta charSet="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -77,6 +90,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
 							<Link to="/chat" className="hover:underline">
 								{t("chatTitle")}
 							</Link>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon"
+								aria-label={t("darkMode")}
+								title={t("darkMode")}
+								aria-pressed={darkMode}
+								onClick={toggleTheme}
+							>
+								{darkMode ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+							</Button>
 							<Form method="post" action="/api/cookie/lang" className="flex items-center gap-1">
 								<Globe2 size={16} aria-hidden="true" />
 								<input type="hidden" name="returnTo" value={location.pathname + location.search} />
