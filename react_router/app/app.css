@@ -1,35 +1,66 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
 	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-	--color-background: #faf9f6;
-	--color-foreground: #272d2a;
-	--color-card: #ffffff;
-	--color-primary: #346650;
-	--color-primary-foreground: #ffffff;
-	--color-secondary: #eeede7;
-	--color-secondary-foreground: #272d2a;
-	--color-muted: #eeede7;
-	--color-muted-foreground: #626b64;
-	--color-accent: #e9eee8;
-	--color-accent-foreground: #272d2a;
-	--color-destructive: #b33c32;
-	--color-border: #dddfd6;
-	--color-input: #c7cdc2;
-	--color-ring: #346650;
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--foreground);
+	--color-muted: var(--secondary);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--primary);
 	--radius-sm: 0.35rem;
 	--radius-md: 0.5rem;
 	--radius-lg: 0.75rem;
 	--radius-xl: 1rem;
 }
 @layer base {
+	:root {
+		--background: #faf9f6;
+		--foreground: #272d2a;
+		--card: #ffffff;
+		--primary: #346650;
+		--primary-foreground: #ffffff;
+		--secondary: #eeede7;
+		--muted-foreground: #626b64;
+		--accent: #e9eee8;
+		--destructive: #b33c32;
+		--border: #dddfd6;
+		--input: #c7cdc2;
+		--selection: #d6e5d6;
+		color-scheme: light;
+	}
+	:root.dark {
+		--background: #151a17;
+		--foreground: #ecf0eb;
+		--card: #1e2521;
+		--primary: #94cfac;
+		--primary-foreground: #17251d;
+		--secondary: #29322d;
+		--muted-foreground: #b0bdb3;
+		--accent: #303e35;
+		--destructive: #ff9c96;
+		--border: #3a4740;
+		--input: #64736a;
+		--selection: #3b5e48;
+		color-scheme: dark;
+	}
 	* {
 		@apply border-border;
 	}
 	html {
 		@apply bg-background text-foreground;
-		color-scheme: light;
 	}
 	body {
 		margin: 0;
@@ -57,6 +88,6 @@
 		outline-offset: 4px;
 	}
 	::selection {
-		background: #d6e5d6;
+		background: var(--selection);
 	}
 }

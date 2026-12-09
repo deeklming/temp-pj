@@ -16,7 +16,7 @@ React Router SSR로 만든 한, 영, 일 게시판과 회원 전용 실시간 �
 | 구성 | 기술 |
 | --- | --- |
 | 프런트엔드 | TypeScript, React Router SSR |
-| 백엔드 | (Bun / Elysia / Drizzle) ,  (Python / FastAPI / SQLModel / Alembic) ,  (Go / `net/http` / GORM), (Node.js / NestJS / Drizzle) |
+| 백엔드 | (Bun / Elysia / Drizzle) ,  (Python / FastAPI / SQLModel / Alembic) ,  (Go / `net/http` / GORM), (Node.js / NestJS 12 / Express / Drizzle) |
 | 데이터 및 실시간 통신 | SQLite, Valkey, WebSocket |
 
 ## ERD
@@ -137,6 +137,10 @@ pnpm run setup
 pnpm run start:dev
 ```
 
+서버 시작 시 SQLite 마이그레이션이 적용됩니다. 프로덕션 실행은 `nestjs/`에서 `pnpm run build` 후 `pnpm run start:prod`를 사용합니다. 가입, 로그인, 게시글 작성·수정 요청의 본문 제한은 256 KiB입니다.
+
+인증, 게시판, 채팅 코드는 각각 `auth/`, `posts/`, `chat/`에 있고, `database/`에 SQLite 스키마와 시드가 있으며 DB 연결은 `@nestjs/drizzle`이 관리합니다. NestJS에서는 프로세스 환경변수가 루트 `.env`보다 우선합니다.
+
 포트가 같은 백엔드로 교체하면 실행 중인 프런트엔드가 같은 주소로 요청을 보냅니다. 백엔드 주소가 바뀌면 `API_URL`을 변경하고 프런트엔드를 재시작합니다.
 
 ### 데모 데이터
@@ -182,7 +186,7 @@ Elysia, FastAPI, Go, NestJS 모두 루트 `.env`에서 `API_DOCS=1`로 설정하
 
 Swagger UI에서 로그인이나 게시글 변경을 직접 시험할 때는 백엔드만 실행하는 로컬 세션에서 `APP_ORIGIN=http://127.0.0.1:3001`로 설정하고 같은 주소로 문서를 엽니다. 로그인 성공 후 브라우저가 받은 `temppj_session` 쿠키로 `GET /api/auth/me`를 호출할 수 있습니다. 프런트엔드와 다시 연동할 때는 프런트엔드 주소로 `APP_ORIGIN`을 되돌립니다.
 
-WebSocket 채팅은 별도 인터페이스입니다. 브라우저의 WebSocket 클라이언트에서 `/api/chat`에 연결하며, 채팅 인증과 출처 검사는 위의 공통 API 설명을 따릅니다.
+WebSocket 채팅은 별도 인터페이스입니다. 브라우저의 WebSocket 클라이언트에서 `/api/chat`에 연결하며, 채팅 인증과 출처 검사는 위의 공통 API 설명을 따릅니다. `CHAT_SAME_ORIGIN=1`로 설정하면 공개 프록시가 이 경로의 WebSocket 업그레이드 요청을 백엔드로 전달해야 합니다.
 
 채팅을 사용하려면 `VALKEY_URL`에 실행 중인 Valkey 주소를 설정합니다. 채팅 메시지는 같은 백엔드에 접속한 사용자에게 전달됩니다. Valkey가 없거나 연결이 끊기면 게시판 목록은 SQLite에서 조회할 수 있습니다. 화면에는 최근 100개 채팅 메시지까지 표시합니다.
 
@@ -212,3 +216,7 @@ Valkey가 포함된 백엔드 테스트에는 테스트용 Valkey 주소를 지�
 
 ![한국어 랜딩 페이지](preview1.png)
 ![한국어 게시판 화면](preview2.png)
+![영어 다크모드 게시판 화면](preview3.png)
+![영어 다크모드 게시글 상세](preview4.png)
+![일본어 로그인 화면](preview5.png)
+![일본어 채팅 화면](preview6.png)

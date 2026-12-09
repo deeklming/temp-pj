@@ -74,13 +74,15 @@ export default function Home() {
 							aria-hidden="true"
 							className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl bg-white/15"
 						/>
-						<figure className="relative rounded-2xl bg-white p-7 text-stone-800 shadow-2xl sm:p-9">
-							<PenLine size={24} className="mb-8 text-violet-600" aria-hidden="true" />
-							<p className="mb-3 text-xs font-medium tracking-widest text-violet-700">{t("eyebrow")}</p>
+						<figure className="relative rounded-2xl bg-card p-7 text-foreground shadow-2xl sm:p-9">
+							<PenLine size={24} className="mb-8 text-violet-600 dark:text-violet-300" aria-hidden="true" />
+							<p className="mb-3 text-xs font-medium tracking-widest text-violet-700 dark:text-violet-300">
+								{t("eyebrow")}
+							</p>
 							<blockquote className="font-serif text-2xl leading-relaxed sm:text-3xl">
 								{t("landingQuote")}
 							</blockquote>
-							<figcaption className="mt-8 border-t border-stone-100 pt-4 text-sm text-stone-500">
+							<figcaption className="mt-8 border-t pt-4 text-sm text-muted-foreground">
 								{t("landingQuoteCaption")}
 							</figcaption>
 						</figure>
@@ -88,7 +90,9 @@ export default function Home() {
 				</div>
 			</section>
 			<section aria-labelledby="landing-welcome" className="mx-auto max-w-2xl text-center">
-				<p className="mb-4 text-xs font-semibold tracking-widest text-violet-700">temppj</p>
+				<p className="mb-4 text-xs font-semibold tracking-widest text-violet-700 dark:text-violet-300">
+					temppj
+				</p>
 				<h2 id="landing-welcome" className="text-3xl leading-snug font-semibold tracking-tight sm:text-4xl">
 					{t("landingWelcomeTitle")}
 				</h2>
@@ -100,7 +104,7 @@ export default function Home() {
 				</h2>
 				<div className="grid gap-6 md:grid-cols-3">
 					{features.map(({ icon: Icon, title, description, color }) => (
-						<article key={title} className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+						<article key={title} className="overflow-hidden rounded-2xl border bg-card shadow-sm">
 							<div className={`flex h-40 items-center justify-center bg-linear-to-br ${color}`}>
 								<Icon size={52} strokeWidth={1.25} aria-hidden="true" />
 							</div>
@@ -121,7 +125,7 @@ export default function Home() {
 						<li key={step} className="rounded-2xl bg-secondary/50 p-7">
 							<span
 								aria-hidden="true"
-								className="mb-6 inline-flex size-10 items-center justify-center rounded-full bg-white text-sm font-semibold text-violet-700"
+								className="mb-6 inline-flex size-10 items-center justify-center rounded-full bg-card text-sm font-semibold text-violet-700 dark:text-violet-300"
 							>
 								0{step}
 							</span>
